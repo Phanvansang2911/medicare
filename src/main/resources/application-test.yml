@@ -1,0 +1,16 @@
+# TEST PROFILE ONLY. The test database is disposable: Hibernate creates and drops its tables.
+spring:
+  datasource:
+    url: jdbc:mysql://localhost:3306/medicare_test?useSSL=false&serverTimezone=Asia/Ho_Chi_Minh&allowPublicKeyRetrieval=true
+    username: ${TEST_DB_USERNAME:${DB_USERNAME:root}}
+    password: ${TEST_DB_PASSWORD:${DB_PASSWORD:}}
+  jpa:
+    hibernate:
+      ddl-auto: create-drop
+    show-sql: false
+
+medicare:
+  jwt:
+    secret: medicare-testing-only-fixed-key-DO-NOT-USE-OUTSIDE-TESTS-2026
+  seed:
+    enabled: false
