@@ -44,6 +44,7 @@ class AppointmentMutationLockTest {
     @Mock private BookingProperties props;
     @Mock private NotificationService notifService;
     @Mock private EmailService emailService;
+    @Mock private NotificationOutboxService outboxService;
     @Mock private Appointment appointment;
     @Mock private Patient patient;
     @Mock private Doctor doctor;

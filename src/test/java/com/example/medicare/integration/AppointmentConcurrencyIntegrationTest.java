@@ -22,6 +22,7 @@ import com.example.medicare.repository.SpecialtyRepository;
 import com.example.medicare.repository.UserRepository;
 import com.example.medicare.security.JwtService;
 import com.example.medicare.service.AppointmentService;
+import com.example.medicare.service.NotificationOutboxWorker;
 import com.example.medicare.service.AppointmentExpiryProcessor;
 import com.example.medicare.service.EmailService;
 import com.example.medicare.service.NotificationService;
@@ -72,13 +73,16 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest(properties = {
         "spring.datasource.url=jdbc:mysql://localhost:3306/medicare_test?useSSL=false&serverTimezone=Asia/Ho_Chi_Minh&allowPublicKeyRetrieval=true",
         "spring.jpa.hibernate.ddl-auto=create-drop",
-        "medicare.jwt.secret=medicare-step6-INTEGRATION-test-only-secret-DO-NOT-DEPLOY"
+        "medicare.jwt.secret=medicare-step6-INTEGRATION-test-only-secret-DO-NOT-DEPLOY",
+        "medicare.outbox.max-attempts=3"
 })
 @ActiveProfiles("test")
 @AutoConfigureMockMvc
 class AppointmentConcurrencyIntegrationTest {
 
     @Autowired private AppointmentService appointmentService;
+    @Autowired private NotificationOutboxWorker outboxWorker;
+    @Autowired private org.springframework.transaction.PlatformTransactionManager transactionManager;
     @Autowired private AppointmentExpiryProcessor expiryProcessor;
     @Autowired private UserRepository userRepository;
     @Autowired private PatientRepository patientRepository;
@@ -761,5 +765,185 @@ class AppointmentConcurrencyIntegrationTest {
         assertEquals(Long.valueOf(1), jdbc.queryForObject(
                 "SELECT COUNT(*) FROM appointment_status_history WHERE appointment_id = ?",
                 Long.class, bookingId(first)));
+    }
+
+    private String confirmationEmailKey(Long appointmentId) {
+        return jdbc.queryForObject("""
+                SELECT event_key FROM notification_outbox
+                WHERE appointment_id = ? ORDER BY id DESC LIMIT 1
+                """, String.class, appointmentId);
+    }
+
+    private String outboxStatus(String eventKey) {
+        return jdbc.queryForObject("SELECT status FROM notification_outbox WHERE event_key = ?",
+                String.class, eventKey);
+    }
+
+    private void isolateOutboxForWorkerTest(String eventKey) {
+        // Previous tests can leave queued emails. Keep their rows intact, but not due.
+        jdbc.update("""
+                UPDATE notification_outbox
+                SET next_attempt_at = DATE_ADD(UTC_TIMESTAMP(6), INTERVAL 1 DAY)
+                WHERE event_key <> ? AND status = 'PENDING'
+                """, eventKey);
+    }
+
+    @Test
+    void doctorConfirmationQueuesEmailWithoutSynchronousSMTP() {
+        Doctor doctor = doctor();
+        AppointmentResponse appointment = book(patientUser(), slot(doctor, 17, 0));
+        runAs(doctor.getUser(), () -> appointmentService.confirm(appointment.id()));
+        String key = confirmationEmailKey(appointment.id());
+        assertEquals("PENDING", outboxStatus(key));
+        assertEquals(Long.valueOf(1), jdbc.queryForObject(
+                "SELECT COUNT(*) FROM notification_outbox WHERE event_key = ?", Long.class, key));
+        org.mockito.Mockito.verify(emailService, org.mockito.Mockito.never())
+                .sendEmailStrict(anyString(), anyString(), anyString());
+    }
+
+    @Test
+    void rollingBackConfirmationAlsoRollsBackEmailOutbox() {
+        Doctor doctor = doctor();
+        AppointmentResponse appointment = book(patientUser(), slot(doctor, 17, 30));
+        new org.springframework.transaction.support.TransactionTemplate(transactionManager)
+                .execute(status -> {
+                    runAs(doctor.getUser(), () -> appointmentService.confirm(appointment.id()));
+                    assertEquals(Long.valueOf(1), jdbc.queryForObject(
+                            "SELECT COUNT(*) FROM notification_outbox WHERE appointment_id = ?", Long.class, appointment.id()));
+                    status.setRollbackOnly();
+                    return null;
+                });
+        assertEquals(Long.valueOf(0), jdbc.queryForObject(
+                "SELECT COUNT(*) FROM notification_outbox WHERE appointment_id = ?", Long.class, appointment.id()));
+        assertEquals("PENDING", jdbc.queryForObject(
+                "SELECT status FROM appointments WHERE id = ?", String.class, appointment.id()));
+        org.mockito.Mockito.verify(emailService, org.mockito.Mockito.never())
+                .sendEmailStrict(anyString(), anyString(), anyString());
+    }
+
+    @Test
+    void emailWorkerMarksSentAndDoesNotResend() {
+        Doctor doctor = doctor();
+        AppointmentResponse appointment = book(patientUser(), slot(doctor, 18, 0));
+        runAs(doctor.getUser(), () -> appointmentService.confirm(appointment.id()));
+        String key = confirmationEmailKey(appointment.id());
+        isolateOutboxForWorkerTest(key);
+        assertEquals(1, outboxWorker.dispatchOnce());
+        assertEquals("SENT", outboxStatus(key));
+        assertEquals(0, outboxWorker.dispatchOnce());
+        org.mockito.Mockito.verify(emailService, org.mockito.Mockito.times(1))
+                .sendEmailStrict(anyString(), anyString(), anyString());
+    }
+
+    @Test
+    void emailWorkerRetriesTransientSMTPFailure() {
+        Doctor doctor = doctor();
+        AppointmentResponse appointment = book(patientUser(), slot(doctor, 18, 30));
+        runAs(doctor.getUser(), () -> appointmentService.confirm(appointment.id()));
+        String key = confirmationEmailKey(appointment.id());
+        isolateOutboxForWorkerTest(key);
+        org.mockito.Mockito.doThrow(new IllegalStateException("SMTP offline"))
+                .doNothing().when(emailService).sendEmailStrict(anyString(), anyString(), anyString());
+        assertEquals(1, outboxWorker.dispatchOnce());
+        assertEquals("PENDING", outboxStatus(key));
+        assertEquals(Integer.valueOf(1), jdbc.queryForObject(
+                "SELECT attempt_count FROM notification_outbox WHERE event_key = ?", Integer.class, key));
+        jdbc.update("UPDATE notification_outbox SET next_attempt_at = DATE_SUB(UTC_TIMESTAMP(6), INTERVAL 1 SECOND) WHERE event_key = ?", key);
+        assertEquals(1, outboxWorker.dispatchOnce());
+        assertEquals("SENT", outboxStatus(key));
+        org.mockito.Mockito.verify(emailService, org.mockito.Mockito.times(2))
+                .sendEmailStrict(anyString(), anyString(), anyString());
+    }
+
+    @Test
+    @Timeout(60)
+    void concurrentEmailWorkersClaimOneDelivery() throws Exception {
+        Doctor doctor = doctor();
+        AppointmentResponse appointment = book(patientUser(), slot(doctor, 19, 0));
+        runAs(doctor.getUser(), () -> appointmentService.confirm(appointment.id()));
+        String key = confirmationEmailKey(appointment.id());
+        isolateOutboxForWorkerTest(key);
+        CountDownLatch smtpEntered = new CountDownLatch(1);
+        CountDownLatch smtpRelease = new CountDownLatch(1);
+        org.mockito.Mockito.doAnswer(invocation -> {
+            smtpEntered.countDown();
+            if (!smtpRelease.await(20, TimeUnit.SECONDS)) throw new AssertionError("SMTP release timeout");
+            return null;
+        }).when(emailService).sendEmailStrict(anyString(), anyString(), anyString());
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            Future<Integer> first = pool.submit(() -> outboxWorker.dispatchOnce());
+            assertTrue(smtpEntered.await(15, TimeUnit.SECONDS));
+            Future<Integer> second = pool.submit(() -> outboxWorker.dispatchOnce());
+            assertEquals(0, second.get(15, TimeUnit.SECONDS));
+            smtpRelease.countDown();
+            assertEquals(1, first.get(20, TimeUnit.SECONDS));
+            assertEquals("SENT", outboxStatus(key));
+            org.mockito.Mockito.verify(emailService, org.mockito.Mockito.times(1))
+                    .sendEmailStrict(anyString(), anyString(), anyString());
+        } finally {
+            smtpRelease.countDown();
+            pool.shutdownNow();
+            pool.awaitTermination(10, TimeUnit.SECONDS);
+        }
+    }
+
+    @Test
+    void emailWorkerMovesPermanentlyFailingJobToDead() {
+        Doctor doctor = doctor();
+        AppointmentResponse appointment = book(patientUser(), slot(doctor, 19, 30));
+        runAs(doctor.getUser(), () -> appointmentService.confirm(appointment.id()));
+        String key = confirmationEmailKey(appointment.id());
+        isolateOutboxForWorkerTest(key);
+        org.mockito.Mockito.doThrow(new IllegalStateException("SMTP down"))
+                .when(emailService).sendEmailStrict(anyString(), anyString(), anyString());
+        for (int n = 0; n < 3; n++) {
+            assertEquals(1, outboxWorker.dispatchOnce());
+            if (n < 2) {
+                jdbc.update("UPDATE notification_outbox SET next_attempt_at = DATE_SUB(UTC_TIMESTAMP(6), INTERVAL 1 SECOND) WHERE event_key = ?", key);
+            }
+        }
+        assertEquals("DEAD", outboxStatus(key));
+        assertEquals(Integer.valueOf(3), jdbc.queryForObject(
+                "SELECT attempt_count FROM notification_outbox WHERE event_key = ?", Integer.class, key));
+        assertEquals(0, outboxWorker.dispatchOnce());
+    }
+
+    @Test
+    void emailWorkerReclaimsExpiredLease() {
+        Doctor doctor = doctor();
+        AppointmentResponse appointment = book(patientUser(), slot(doctor, 20, 0));
+        runAs(doctor.getUser(), () -> appointmentService.confirm(appointment.id()));
+        String key = confirmationEmailKey(appointment.id());
+        isolateOutboxForWorkerTest(key);
+        jdbc.update("""
+                UPDATE notification_outbox
+                SET status = 'PROCESSING', claim_token = 'abandoned',
+                    locked_until = DATE_SUB(UTC_TIMESTAMP(6), INTERVAL 1 SECOND)
+                WHERE event_key = ?
+                """, key);
+        assertEquals(1, outboxWorker.dispatchOnce());
+        assertEquals("SENT", outboxStatus(key));
+        org.mockito.Mockito.verify(emailService, org.mockito.Mockito.times(1))
+                .sendEmailStrict(anyString(), anyString(), anyString());
+    }
+
+    @Test
+    void reconfirmationAfterRescheduleCreatesDistinctEmailEvent() {
+        Doctor doctor = doctor();
+        User patient = patientUser();
+        Slot original = slot(doctor, 20, 30);
+        Slot replacement = slot(doctor, 21, 0);
+        AppointmentResponse appointment = book(patient, original);
+        runAs(doctor.getUser(), () -> appointmentService.confirm(appointment.id()));
+        runAs(patient, () -> appointmentService.rescheduleByPatient(
+                appointment.id(), new RescheduleRequest(replacement.getId())));
+        runAs(doctor.getUser(), () -> appointmentService.confirm(appointment.id()));
+        assertEquals(Long.valueOf(2), jdbc.queryForObject(
+                "SELECT COUNT(*) FROM notification_outbox WHERE appointment_id = ?",
+                Long.class, appointment.id()));
+        assertEquals(Long.valueOf(2), jdbc.queryForObject(
+                "SELECT COUNT(DISTINCT event_key) FROM notification_outbox WHERE appointment_id = ?",
+                Long.class, appointment.id()));
     }
 }

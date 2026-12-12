@@ -35,7 +35,7 @@ public class AppointmentService {
     private final CurrentUserService currentUserService;
     private final BookingProperties props;
     private final NotificationService notifService;
-    private final EmailService emailService;
+    private final NotificationOutboxService outboxService;
     private final AppointmentExpiryProcessor expiryProcessor;
 
     // ============ PATIENT ============
@@ -199,7 +199,7 @@ public class AppointmentService {
                 "Bác sĩ " + a.getDoctor().getUser().getFullName() + " đã xác nhận lịch khám của bạn.\n" +
                 "Thời gian: " + a.getSlot().getStartTime() + " - Ngày " + a.getSlot().getSlotDate() + ".\n\n" +
                 "Vui lòng đến đúng giờ. Trân trọng!";
-        emailService.sendEmail(patientEmail, subject, body);
+        outboxService.enqueueConfirmationEmail(a, subject, body);
 
         return AppointmentResponse.from(a);
     }
