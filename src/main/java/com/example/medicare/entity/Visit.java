@@ -40,6 +40,15 @@ public class Visit {
     @Builder.Default
     private VisitStatus status = VisitStatus.WAITING;
 
+    @Column(name = "started_at")
+    private Instant startedAt;
+
+    @Column(name = "completed_at")
+    private Instant completedAt;
+
+    @Column(name = "doctor_note", columnDefinition = "TEXT")
+    private String doctorNote;
+
     @Version
     private Long version;
 }

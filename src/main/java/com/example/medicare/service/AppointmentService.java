@@ -37,6 +37,7 @@ public class AppointmentService {
     private final NotificationService notifService;
     private final NotificationOutboxService outboxService;
     private final ClinicalRegistrationService clinicalRegistrationService;
+    private final DoctorVisitWorkflowService doctorVisitWorkflowService;
     private final AppointmentExpiryProcessor expiryProcessor;
 
     // ============ PATIENT ============
@@ -244,15 +245,8 @@ public class AppointmentService {
 
     @Transactional
     public AppointmentResponse complete(Long id, CompleteRequest req) {
-        Appointment a = requireDoctorOwns(id);
-        requireStatus(a, AppointmentStatus.ARRIVED);
-
-        transition(a, AppointmentStatus.COMPLETED, currentUserService.getCurrentUser(), "Hoàn thành");
-        a.setDoctorNote(req.doctorNote());
-        a.setCompletedAt(Instant.now());
-        apptRepo.save(a);
-
-        return AppointmentResponse.from(a);
+        // Preserve legacy URL but share a single atomic Visit/Queue/Appointment workflow.
+        return doctorVisitWorkflowService.completeForAppointment(id, req);
     }
     @Transactional
     public AppointmentResponse noShow(Long id) {
