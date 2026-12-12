@@ -1,10 +1,11 @@
 package com.example.medicare.controller;
 
 import com.example.medicare.dto.PatientResponse;
-import com.example.medicare.security.CurrentUserService;
+import com.example.medicare.dto.PatientUpdateRequest;
+import com.example.medicare.service.PatientService;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.prepost.PreAuthorize;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
@@ -13,11 +14,15 @@ import org.springframework.web.bind.annotation.*;
 @PreAuthorize("hasRole('PATIENT')")
 public class PatientController {
 
-    private final CurrentUserService currentUserService;
+    private final PatientService patientService;
 
     @GetMapping("/me")
-    @Transactional(readOnly = true)
     public PatientResponse me() {
-        return PatientResponse.from(currentUserService.getCurrentPatient());
+        return patientService.getMyProfile();
+    }
+
+    @PutMapping("/me")
+    public PatientResponse updateMe(@Valid @RequestBody PatientUpdateRequest request) {
+        return patientService.updateMyProfile(request);
     }
 }

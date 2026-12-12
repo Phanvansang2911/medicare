@@ -32,7 +32,16 @@ export default function Profile() {
         e.preventDefault();
         try {
             let res;
-            if (role === 'PATIENT') res = await axiosClient.put('/patients/me', formData);
+            if (role === 'PATIENT') {
+                // Send only patient-editable fields; never send email or medicalNote.
+                res = await axiosClient.put('/patients/me', {
+                    fullName: formData.fullName?.trim() || '',
+                    phone: formData.phone?.trim() || null,
+                    dateOfBirth: formData.dateOfBirth || null,
+                    gender: formData.gender || null,
+                    address: formData.address?.trim() || null,
+                });
+            }
             else if (role === 'DOCTOR') res = await axiosClient.put('/doctors/me', formData);
 
             setProfile(res.data);
@@ -180,6 +189,7 @@ export default function Profile() {
                                             <div>
                                                 <label className="text-sm font-semibold text-gray-700 block mb-2">Giới tính</label>
                                                 <select value={formData.gender || ''} onChange={e => setFormData({...formData, gender: e.target.value})} className="w-full border-2 border-gray-200 p-3 rounded-xl focus:border-blue-500 outline-none transition-colors bg-white">
+                                                    <option value="">Chua chon</option>
                                                     <option value="MALE">Nam</option>
                                                     <option value="FEMALE">Nữ</option>
                                                     <option value="OTHER">Khác</option>
