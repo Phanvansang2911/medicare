@@ -380,4 +380,45 @@ class AppointmentConcurrencyIntegrationTest {
                 "SELECT status FROM appointments WHERE id = ?", String.class, booking.id()));
         assertEquals("BOOKED", slotStatus(s.getId()));
     }
+
+    @Test
+    @Timeout(90)
+    void concurrentCancellationAndRescheduleLeaveNoBookedSlots() throws Exception {
+        Doctor d = doctor();
+        Slot originalSlot = slot(d, 16, 30);
+        Slot targetSlot = slot(d, 17, 0);
+        User owner = patientUser();
+        AppointmentResponse original = book(owner, originalSlot);
+
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            CountDownLatch ready = new CountDownLatch(2);
+            CountDownLatch start = new CountDownLatch(1);
+            Future<Attempt> cancel = submit(pool, ready, start, () -> runAs(owner, () ->
+                    appointmentService.cancelByPatient(original.id(), new CancelRequest("Cannot attend"))));
+            Future<Attempt> reschedule = submit(pool, ready, start, () -> runAs(owner, () ->
+                    appointmentService.rescheduleByPatient(original.id(),
+                            new RescheduleRequest(targetSlot.getId()))));
+            assertTrue(ready.await(15, TimeUnit.SECONDS), "Workers did not start");
+            start.countDown();
+            Attempt cancelResult = cancel.get(40, TimeUnit.SECONDS);
+            Attempt rescheduleResult = reschedule.get(40, TimeUnit.SECONDS);
+            assertTrue(cancelResult.success(), "Cancellation must succeed: " + cancelResult);
+            if (!rescheduleResult.success()) {
+                assertInstanceOf(BusinessException.class, rescheduleResult.failure(),
+                        "After cancellation, reschedule should fail as a business conflict");
+            }
+            assertEquals("CANCELLED", jdbc.queryForObject(
+                    "SELECT status FROM appointments WHERE id = ?", String.class, original.id()));
+            assertEquals("AVAILABLE", slotStatus(originalSlot.getId()));
+            assertEquals("AVAILABLE", slotStatus(targetSlot.getId()));
+            Integer stillBooked = jdbc.queryForObject(
+                    "SELECT COUNT(*) FROM slots WHERE id IN (?, ?) AND status = 'BOOKED'",
+                    Integer.class, originalSlot.getId(), targetSlot.getId());
+            assertEquals(0, stillBooked);
+        } finally {
+            pool.shutdownNow();
+            pool.awaitTermination(10, TimeUnit.SECONDS);
+        }
+    }
 }

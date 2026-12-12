@@ -81,7 +81,7 @@ public class AppointmentService {
 
     @Transactional
     public AppointmentResponse cancelByPatient(Long id, CancelRequest req) {
-        Appointment a = apptRepo.findById(id)
+        Appointment a = apptRepo.findByIdForUpdate(id)
                 .orElseThrow(() -> new BusinessException(HttpStatus.NOT_FOUND, "Không tìm thấy lịch"));
         Patient p = currentUserService.getCurrentPatient();
 
@@ -358,7 +358,7 @@ public class AppointmentService {
     }
 
     private Appointment requireDoctorOwns(Long id) {
-        Appointment a = apptRepo.findById(id)
+        Appointment a = apptRepo.findByIdForUpdate(id)
                 .orElseThrow(() -> new BusinessException(HttpStatus.NOT_FOUND, "Không tìm thấy lịch"));
         Doctor d = currentUserService.getCurrentDoctor();
         if (!a.getDoctor().getId().equals(d.getId())) {
