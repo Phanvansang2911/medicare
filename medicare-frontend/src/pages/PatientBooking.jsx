@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useNavigate, useLocation, Link } from 'react-router-dom';
 import axiosClient from '../api/axiosClient';
 
@@ -17,6 +17,8 @@ export default function PatientBooking() {
     const [reason, setReason] = useState('');
 
     const [loading, setLoading] = useState(false);
+    const bookingAttemptRef = useRef(null);
+    const bookingInFlightRef = useRef(false);
     const [loadingSlots, setLoadingSlots] = useState(false);
     const [error, setError] = useState('');
 
@@ -96,11 +98,17 @@ export default function PatientBooking() {
         if (!selectedSlot) return setError('Vui lòng chọn một khung giờ khám ở Bước 4.');
         if (!reason.trim()) return setError('Vui lòng nhập lý do khám ở Bước 5.');
 
+        if (bookingInFlightRef.current) return;
+        const payload = { slotId: selectedSlot.id, reason };
+        const signature = JSON.stringify(payload);
+        if (!bookingAttemptRef.current || bookingAttemptRef.current.signature !== signature) {
+            bookingAttemptRef.current = { signature, key: crypto.randomUUID() };
+        }
+        bookingInFlightRef.current = true;
         setLoading(true);
         try {
-            await axiosClient.post('/appointments', {
-                slotId: selectedSlot.id,
-                reason: reason
+            await axiosClient.post('/appointments', payload, {
+                headers: { 'Idempotency-Key': bookingAttemptRef.current.key }
             });
             alert('Đặt lịch khám thành công! Vui lòng theo dõi trạng thái trong mục "Lịch sử khám".');
             navigate('/patient/history');
@@ -112,6 +120,7 @@ export default function PatientBooking() {
                 setError(err.response?.data?.message || 'Có lỗi xảy ra khi đặt lịch.');
             }
         } finally {
+            bookingInFlightRef.current = false;
             setLoading(false);
         }
     };

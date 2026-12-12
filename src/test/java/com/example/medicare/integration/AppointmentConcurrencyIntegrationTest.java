@@ -1,6 +1,7 @@
 package com.example.medicare.integration;
 
 import com.example.medicare.dto.AppointmentCreateRequest;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.example.medicare.dto.AppointmentResponse;
 import com.example.medicare.dto.CancelRequest;
 import com.example.medicare.dto.RescheduleRequest;
@@ -84,6 +85,7 @@ class AppointmentConcurrencyIntegrationTest {
     @Autowired private SlotRepository slotRepository;
     @Autowired private JdbcTemplate jdbc;
     @Autowired private MockMvc mvc;
+    @Autowired private ObjectMapper objectMapper;
     @Autowired private JwtService jwtService;
     @SpyBean private NotificationService notificationService;
     @MockBean private EmailService emailService;
@@ -361,6 +363,7 @@ class AppointmentConcurrencyIntegrationTest {
 
         mvc.perform(post("/api/appointments")
                         .header("Authorization", "Bearer " + jwtService.generateToken(patient))
+                        .header("Idempotency-Key", UUID.randomUUID().toString())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"slotId\":" + s.getId() + ",\"reason\":\"valid patient JWT\"}"))
                 .andExpect(status().isCreated());
@@ -535,5 +538,134 @@ class AppointmentConcurrencyIntegrationTest {
             pool.shutdownNow();
             pool.awaitTermination(10, TimeUnit.SECONDS);
         }
+    }
+
+    private org.springframework.test.web.servlet.MvcResult bookHttp(
+            User patient, Slot slot, String reason, String key) throws Exception {
+        var builder = post("/api/appointments")
+                .header("Authorization", "Bearer " + jwtService.generateToken(patient))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"slotId\":" + slot.getId() + ",\"reason\":\"" + reason + "\"}");
+        if (key != null) builder.header("Idempotency-Key", key);
+        return mvc.perform(builder).andReturn();
+    }
+
+    private long bookingId(org.springframework.test.web.servlet.MvcResult result) throws Exception {
+        return objectMapper.readTree(result.getResponse().getContentAsString()).get("id").asLong();
+    }
+
+    @Test
+    void idempotentBookingRetryReturnsSameAppointment() throws Exception {
+        Doctor doctor = doctor();
+        Slot slot = slot(doctor, 9, 0);
+        User patient = patientUser();
+        String key = UUID.randomUUID().toString();
+        var first = bookHttp(patient, slot, "retry same", key);
+        var retry = bookHttp(patient, slot, "retry same", key);
+        assertEquals(201, first.getResponse().getStatus());
+        assertEquals(201, retry.getResponse().getStatus());
+        assertEquals(bookingId(first), bookingId(retry));
+        assertEquals(1, countAppointmentsForSlot(slot.getId()));
+        assertEquals(1L, jdbc.queryForObject(
+                "SELECT COUNT(*) FROM booking_idempotency WHERE idempotency_key = ?",
+                Long.class, key));
+    }
+
+    @Test
+    void sameKeyWithDifferentPayloadIsConflict() throws Exception {
+        Doctor doctor = doctor();
+        Slot firstSlot = slot(doctor, 9, 30);
+        Slot secondSlot = slot(doctor, 10, 0);
+        User patient = patientUser();
+        String key = UUID.randomUUID().toString();
+        assertEquals(201, bookHttp(patient, firstSlot, "original", key).getResponse().getStatus());
+        assertEquals(409, bookHttp(patient, secondSlot, "changed", key).getResponse().getStatus());
+        assertEquals(1, countAppointmentsForSlot(firstSlot.getId()));
+        assertEquals(0, countAppointmentsForSlot(secondSlot.getId()));
+        assertEquals("AVAILABLE", slotStatus(secondSlot.getId()));
+    }
+
+    @Test
+    void sameKeyBelongsToPatientNotGlobalNamespace() throws Exception {
+        Doctor doctor = doctor();
+        Slot firstSlot = slot(doctor, 10, 30);
+        Slot secondSlot = slot(doctor, 11, 0);
+        User first = patientUser();
+        User second = patientUser();
+        String key = UUID.randomUUID().toString();
+        assertEquals(201, bookHttp(first, firstSlot, "same key", key).getResponse().getStatus());
+        assertEquals(201, bookHttp(second, secondSlot, "same key", key).getResponse().getStatus());
+        assertEquals(1, countAppointmentsForSlot(firstSlot.getId()));
+        assertEquals(1, countAppointmentsForSlot(secondSlot.getId()));
+    }
+
+    @Test
+    void bookingWithoutIdempotencyKeyIsRejected() throws Exception {
+        Doctor doctor = doctor();
+        Slot slot = slot(doctor, 11, 30);
+        User patient = patientUser();
+        assertEquals(400, bookHttp(patient, slot, "no key", null).getResponse().getStatus());
+        assertEquals(0, countAppointmentsForSlot(slot.getId()));
+        assertEquals("AVAILABLE", slotStatus(slot.getId()));
+    }
+
+    @Test
+    void invalidIdempotencyKeyIsRejected() throws Exception {
+        Doctor doctor = doctor();
+        Slot slot = slot(doctor, 12, 0);
+        User patient = patientUser();
+        assertEquals(400, bookHttp(patient, slot, "invalid key", "short").getResponse().getStatus());
+        assertEquals(0, countAppointmentsForSlot(slot.getId()));
+    }
+
+    @Test
+    @Timeout(90)
+    void concurrentSameKeyReplaysOnlyOneCommittedBooking() throws Exception {
+        Doctor doctor = doctor();
+        Slot slot = slot(doctor, 12, 30);
+        User patient = patientUser();
+        String key = UUID.randomUUID().toString();
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        CountDownLatch ready = new CountDownLatch(2);
+        CountDownLatch go = new CountDownLatch(1);
+        try {
+            Callable<org.springframework.test.web.servlet.MvcResult> request = () -> {
+                ready.countDown();
+                if (!go.await(15, TimeUnit.SECONDS)) throw new AssertionError("Start timeout");
+                return bookHttp(patient, slot, "concurrent retry", key);
+            };
+            Future<org.springframework.test.web.servlet.MvcResult> first = pool.submit(request);
+            Future<org.springframework.test.web.servlet.MvcResult> second = pool.submit(request);
+            assertTrue(ready.await(15, TimeUnit.SECONDS));
+            go.countDown();
+            var a = first.get(40, TimeUnit.SECONDS);
+            var b = second.get(40, TimeUnit.SECONDS);
+            assertEquals(201, a.getResponse().getStatus());
+            assertEquals(201, b.getResponse().getStatus());
+            assertEquals(bookingId(a), bookingId(b));
+            assertEquals(1, countAppointmentsForSlot(slot.getId()));
+        } finally {
+            pool.shutdownNow();
+            pool.awaitTermination(10, TimeUnit.SECONDS);
+        }
+    }
+
+    @Test
+    void failedBookingRollsBackIdempotencyClaim() throws Exception {
+        Doctor doctor = doctor();
+        Slot slot = slot(doctor, 13, 0);
+        User patient = patientUser();
+        String key = UUID.randomUUID().toString();
+        doAnswer(invocation -> {
+            invocation.callRealMethod();
+            throw new IllegalStateException("Test rollback after notification insert");
+        }).when(notificationService).push(any(User.class), eq(NotificationType.APPOINTMENT_BOOKED),
+                anyString(), anyString());
+        assertEquals(500, bookHttp(patient, slot, "rollback", key).getResponse().getStatus());
+        assertEquals(0, countAppointmentsForSlot(slot.getId()));
+        assertEquals("AVAILABLE", slotStatus(slot.getId()));
+        assertEquals(0L, jdbc.queryForObject(
+                "SELECT COUNT(*) FROM booking_idempotency WHERE idempotency_key = ?",
+                Long.class, key));
     }
 }

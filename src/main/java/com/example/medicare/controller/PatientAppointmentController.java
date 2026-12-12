@@ -4,6 +4,7 @@ import com.example.medicare.dto.AppointmentCreateRequest;
 import com.example.medicare.dto.AppointmentResponse;
 import com.example.medicare.dto.CancelRequest;
 import com.example.medicare.service.AppointmentService;
+import com.example.medicare.service.BookingIdempotencyService;
 import com.example.medicare.dto.RescheduleRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -19,11 +20,13 @@ import org.springframework.web.bind.annotation.*;
 public class PatientAppointmentController {
 
     private final AppointmentService service;
+    private final BookingIdempotencyService idempotencyService;
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    public AppointmentResponse book(@Valid @RequestBody AppointmentCreateRequest req) {
-        return service.book(req);
+    public AppointmentResponse book(@Valid @RequestBody AppointmentCreateRequest req,
+                                    @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey) {
+        return idempotencyService.book(req, idempotencyKey);
     }
 
     @GetMapping("/me")
