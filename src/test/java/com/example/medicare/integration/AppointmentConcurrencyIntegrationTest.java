@@ -21,6 +21,8 @@ import com.example.medicare.repository.SpecialtyRepository;
 import com.example.medicare.repository.UserRepository;
 import com.example.medicare.security.JwtService;
 import com.example.medicare.service.AppointmentService;
+import com.example.medicare.service.AppointmentExpiryProcessor;
+import com.example.medicare.service.EmailService;
 import com.example.medicare.service.NotificationService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -28,6 +30,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.mock.mockito.SpyBean;
+import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -73,6 +76,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class AppointmentConcurrencyIntegrationTest {
 
     @Autowired private AppointmentService appointmentService;
+    @Autowired private AppointmentExpiryProcessor expiryProcessor;
     @Autowired private UserRepository userRepository;
     @Autowired private PatientRepository patientRepository;
     @Autowired private SpecialtyRepository specialtyRepository;
@@ -82,6 +86,7 @@ class AppointmentConcurrencyIntegrationTest {
     @Autowired private MockMvc mvc;
     @Autowired private JwtService jwtService;
     @SpyBean private NotificationService notificationService;
+    @MockBean private EmailService emailService;
 
     private User user(Role role) {
         String suffix = UUID.randomUUID().toString().replace("-", "");
@@ -416,6 +421,116 @@ class AppointmentConcurrencyIntegrationTest {
                     "SELECT COUNT(*) FROM slots WHERE id IN (?, ?) AND status = 'BOOKED'",
                     Integer.class, originalSlot.getId(), targetSlot.getId());
             assertEquals(0, stillBooked);
+        } finally {
+            pool.shutdownNow();
+            pool.awaitTermination(10, TimeUnit.SECONDS);
+        }
+    }
+
+    private void forceExpiryIntoPast(Long appointmentId) {
+        jdbc.update("UPDATE appointments SET expires_at = ? WHERE id = ?",
+                java.sql.Timestamp.from(java.time.Instant.now().minusSeconds(86400)),
+                appointmentId);
+    }
+
+    @Test
+    @Timeout(90)
+    void twoExpiryWorkersUpdateAppointmentOnlyOnce() throws Exception {
+        Doctor d = doctor();
+        Slot s = slot(d, 8, 0);
+        AppointmentResponse booked = book(patientUser(), s);
+        forceExpiryIntoPast(booked.id());
+
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            CountDownLatch ready = new CountDownLatch(2);
+            CountDownLatch start = new CountDownLatch(1);
+            Future<Boolean> first = pool.submit(() -> {
+                ready.countDown();
+                assertTrue(start.await(20, TimeUnit.SECONDS));
+                return expiryProcessor.expireIfOverdue(booked.id());
+            });
+            Future<Boolean> second = pool.submit(() -> {
+                ready.countDown();
+                assertTrue(start.await(20, TimeUnit.SECONDS));
+                return expiryProcessor.expireIfOverdue(booked.id());
+            });
+            assertTrue(ready.await(15, TimeUnit.SECONDS));
+            start.countDown();
+            int processed = (first.get(40, TimeUnit.SECONDS) ? 1 : 0)
+                    + (second.get(40, TimeUnit.SECONDS) ? 1 : 0);
+            assertEquals(1, processed, "Only one worker may expire a booking");
+            assertEquals("EXPIRED", jdbc.queryForObject(
+                    "SELECT status FROM appointments WHERE id = ?", String.class, booked.id()));
+            assertEquals("AVAILABLE", slotStatus(s.getId()));
+            assertEquals(1, jdbc.queryForObject(
+                    "SELECT COUNT(*) FROM appointment_status_history WHERE appointment_id = ? AND to_status = 'EXPIRED'",
+                    Integer.class, booked.id()));
+        } finally {
+            pool.shutdownNow();
+            pool.awaitTermination(10, TimeUnit.SECONDS);
+        }
+    }
+
+    @Test
+    void doctorConfirmationBeforeExpiryKeepsBookedSlot() {
+        Doctor d = doctor();
+        Slot s = slot(d, 8, 30);
+        AppointmentResponse booked = book(patientUser(), s);
+        AppointmentResponse confirmed = runAs(d.getUser(),
+                () -> appointmentService.confirm(booked.id()));
+        assertEquals("CONFIRMED", confirmed.status());
+        // Even if an old candidate is encountered, the processor must recheck status.
+        forceExpiryIntoPast(booked.id());
+        assertFalse(expiryProcessor.expireIfOverdue(booked.id()));
+        assertEquals("CONFIRMED", jdbc.queryForObject(
+                "SELECT status FROM appointments WHERE id = ?", String.class, booked.id()));
+        assertEquals("BOOKED", slotStatus(s.getId()));
+    }
+
+    @Test
+    void overdueAppointmentCannotBeConfirmedEvenBeforeSchedulerRuns() {
+        Doctor d = doctor();
+        Slot s = slot(d, 9, 0);
+        AppointmentResponse booked = book(patientUser(), s);
+        forceExpiryIntoPast(booked.id());
+        assertThrows(BusinessException.class, () -> runAs(d.getUser(),
+                () -> appointmentService.confirm(booked.id())));
+        assertEquals("PENDING", jdbc.queryForObject(
+                "SELECT status FROM appointments WHERE id = ?", String.class, booked.id()));
+        assertTrue(expiryProcessor.expireIfOverdue(booked.id()));
+        assertEquals("EXPIRED", jdbc.queryForObject(
+                "SELECT status FROM appointments WHERE id = ?", String.class, booked.id()));
+    }
+
+    @Test
+    @Timeout(90)
+    void concurrentExpiryAndDoctorConfirmNeverConfirmExpiredBooking() throws Exception {
+        Doctor d = doctor();
+        Slot s = slot(d, 9, 30);
+        AppointmentResponse booked = book(patientUser(), s);
+        forceExpiryIntoPast(booked.id());
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            CountDownLatch ready = new CountDownLatch(2);
+            CountDownLatch start = new CountDownLatch(1);
+            Future<Attempt> confirm = submit(pool, ready, start,
+                    () -> runAs(d.getUser(), () -> appointmentService.confirm(booked.id())));
+            Future<Attempt> expire = submit(pool, ready, start,
+                    () -> {
+                        assertTrue(expiryProcessor.expireIfOverdue(booked.id()));
+                        return null;
+                    });
+            assertTrue(ready.await(15, TimeUnit.SECONDS));
+            start.countDown();
+            Attempt confirmResult = confirm.get(40, TimeUnit.SECONDS);
+            Attempt expireResult = expire.get(40, TimeUnit.SECONDS);
+            assertFalse(confirmResult.success(), "Expired appointment must not be confirmed");
+            assertInstanceOf(BusinessException.class, confirmResult.failure());
+            assertTrue(expireResult.success(), "Expiry must succeed: " + expireResult);
+            assertEquals("EXPIRED", jdbc.queryForObject(
+                    "SELECT status FROM appointments WHERE id = ?", String.class, booked.id()));
+            assertEquals("AVAILABLE", slotStatus(s.getId()));
         } finally {
             pool.shutdownNow();
             pool.awaitTermination(10, TimeUnit.SECONDS);

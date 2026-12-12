@@ -36,6 +36,7 @@ public class AppointmentService {
     private final BookingProperties props;
     private final NotificationService notifService;
     private final EmailService emailService;
+    private final AppointmentExpiryProcessor expiryProcessor;
 
     // ============ PATIENT ============
 
@@ -178,6 +179,11 @@ public class AppointmentService {
     public AppointmentResponse confirm(Long id) {
         Appointment a = requireDoctorOwns(id);
         requireStatus(a, AppointmentStatus.PENDING);
+        // A doctor must not confirm an already expired pending booking,
+        // even if the scheduled expiry job has not processed it yet.
+        if (a.getExpiresAt() != null && !a.getExpiresAt().isAfter(Instant.now())) {
+            throw new BusinessException("Lá»‹ch háº¹n Ä‘Ã£ háº¿t háº¡n xÃ¡c nháº­n");
+        }
 
         transition(a, AppointmentStatus.CONFIRMED, currentUserService.getCurrentUser(), "Bác sĩ xác nhận");
         a.setConfirmedAt(Instant.now());
@@ -267,22 +273,21 @@ public class AppointmentService {
 
     // ============ SCHEDULED JOB ============
 
-    @Scheduled(fixedDelay = 60000) // Chạy mỗi 1 phút (để dễ test)
-    @Transactional
+    // No single outer transaction: one item failing must not poison another item.
+    @Scheduled(fixedDelay = 60000)
     public void expireOverdue() {
-        List<Appointment> list = apptRepo.findByStatusAndExpiresAtBefore(AppointmentStatus.PENDING, Instant.now());
-        for (Appointment a : list) {
+        // Snapshot IDs. AppointmentExpiryProcessor rechecks each ID after locking.
+        List<Long> ids = apptRepo.findOverdueIds(AppointmentStatus.PENDING, Instant.now());
+        for (Long id : ids) {
             try {
-                transition(a, AppointmentStatus.EXPIRED, null, "Hết hạn xác nhận");
-                releaseSlot(a.getSlot());
-                apptRepo.save(a);
-                log.info(">>> Đã tự động hủy lịch hết hạn: ID {}", a.getId());
+                if (expiryProcessor.expireIfOverdue(id)) {
+                    log.info("Expired appointment {}", id);
+                }
             } catch (Exception e) {
-                log.warn("Lỗi expire appt {}: {}", a.getId(), e.getMessage());
+                log.warn("Cannot expire appointment {}: {}", id, e.getMessage(), e);
             }
         }
     }
-
     // ============ HELPERS ============
 
     private void validateBookingRules(Patient patient, Slot slot) {

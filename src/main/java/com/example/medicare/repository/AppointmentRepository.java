@@ -35,6 +35,10 @@ public interface AppointmentRepository extends JpaRepository<Appointment, Long> 
             Long doctorId, AppointmentStatus status, Pageable pageable);
 
     List<Appointment> findByStatusAndExpiresAtBefore(AppointmentStatus status, Instant now);
+    /** Candidate IDs only; processing must re-read each appointment under a write lock. */
+    @Query("SELECT a.id FROM Appointment a WHERE a.status = :status AND a.expiresAt < :now")
+    List<Long> findOverdueIds(@Param("status") AppointmentStatus status,
+                              @Param("now") Instant now);
 
     // 3.
     @EntityGraph(attributePaths = {"slot", "doctor", "doctor.user", "doctor.specialty", "patient", "patient.user"})
