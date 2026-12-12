@@ -1,8 +1,10 @@
 package com.example.medicare.controller;
 
 import com.example.medicare.dto.ReceptionAppointmentResponse;
+import com.example.medicare.dto.ReceptionCheckInResponse;
 import com.example.medicare.enums.AppointmentStatus;
 import com.example.medicare.service.ReceptionAppointmentQueryService;
+import com.example.medicare.service.ReceptionCheckInService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.format.annotation.DateTimeFormat;
@@ -18,6 +20,7 @@ import java.time.LocalDate;
 @PreAuthorize("hasRole('RECEPTIONIST')")
 public class ReceptionAppointmentController {
     private final ReceptionAppointmentQueryService queryService;
+    private final ReceptionCheckInService checkInService;
 
     @GetMapping
     public Page<ReceptionAppointmentResponse> list(
@@ -32,5 +35,10 @@ public class ReceptionAppointmentController {
     @GetMapping("/{id}")
     public ReceptionAppointmentResponse detail(@PathVariable Long id) {
         return queryService.getOne(id);
+    }
+    /** Atomic reception check-in; the service owns locking, Visit and queue allocation. */
+    @PatchMapping("/{id}/check-in")
+    public ReceptionCheckInResponse checkIn(@PathVariable Long id) {
+        return checkInService.checkIn(id);
     }
 }

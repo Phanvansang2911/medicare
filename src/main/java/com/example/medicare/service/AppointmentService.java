@@ -36,6 +36,7 @@ public class AppointmentService {
     private final BookingProperties props;
     private final NotificationService notifService;
     private final NotificationOutboxService outboxService;
+    private final ClinicalRegistrationService clinicalRegistrationService;
     private final AppointmentExpiryProcessor expiryProcessor;
 
     // ============ PATIENT ============
@@ -235,6 +236,8 @@ public class AppointmentService {
         transition(a, AppointmentStatus.ARRIVED, currentUserService.getCurrentUser(), "Đã đến");
         a.setArrivedAt(Instant.now());
         apptRepo.save(a);
+        // Legacy doctor check-in must also create Visit and QueueTicket atomically.
+        clinicalRegistrationService.createForArrivedAppointment(a, currentUserService.getCurrentUser());
 
         return AppointmentResponse.from(a);
     }
