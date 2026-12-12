@@ -1,3 +1,3 @@
 package com.example.medicare.enums;
 
-public enum Role { PATIENT, DOCTOR, ADMIN }
+public enum Role { PATIENT, DOCTOR, RECEPTIONIST, ADMIN }

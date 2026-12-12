@@ -78,4 +78,24 @@ public interface AppointmentRepository extends JpaRepository<Appointment, Long> 
     List<Appointment> findDoctorAppointmentsByDate(@Param("doctorId") Long doctorId,
                                                    @Param("date") LocalDate date,
                                                    @Param("status") AppointmentStatus status);
+
+    /** Reception desk query. Only the required identity/slot relations are fetched. */
+    @EntityGraph(attributePaths = {"slot", "patient", "patient.user", "doctor", "doctor.user"})
+    @Query(value = """
+            SELECT a FROM Appointment a JOIN a.slot s
+            WHERE s.slotDate = :date
+              AND (:status IS NULL OR a.status = :status)
+              AND (:doctorId IS NULL OR a.doctor.id = :doctorId)
+            ORDER BY s.startTime ASC, a.id ASC
+            """,
+           countQuery = """
+            SELECT COUNT(a) FROM Appointment a JOIN a.slot s
+            WHERE s.slotDate = :date
+              AND (:status IS NULL OR a.status = :status)
+              AND (:doctorId IS NULL OR a.doctor.id = :doctorId)
+            """)
+    Page<Appointment> findForReceptionOnDate(@Param("date") LocalDate date,
+                                              @Param("status") AppointmentStatus status,
+                                              @Param("doctorId") Long doctorId,
+                                              Pageable pageable);
 }
