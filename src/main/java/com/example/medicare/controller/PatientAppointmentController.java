@@ -4,6 +4,8 @@ import com.example.medicare.dto.AppointmentCreateRequest;
 import com.example.medicare.dto.AppointmentResponse;
 import com.example.medicare.dto.CancelRequest;
 import com.example.medicare.service.AppointmentService;
+import com.example.medicare.service.AppointmentHistoryService;
+import com.example.medicare.dto.AppointmentHistoryResponse;
 import com.example.medicare.service.BookingIdempotencyService;
 import com.example.medicare.dto.RescheduleRequest;
 import jakarta.validation.Valid;
@@ -12,6 +14,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
+import java.util.List;
 
 @RestController
 @RequestMapping("/api/appointments")
@@ -20,6 +23,7 @@ import org.springframework.web.bind.annotation.*;
 public class PatientAppointmentController {
 
     private final AppointmentService service;
+    private final AppointmentHistoryService historyService;
     private final BookingIdempotencyService idempotencyService;
 
     @PostMapping
@@ -27,6 +31,11 @@ public class PatientAppointmentController {
     public AppointmentResponse book(@Valid @RequestBody AppointmentCreateRequest req,
                                     @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey) {
         return idempotencyService.book(req, idempotencyKey);
+    }
+
+    @GetMapping("/{id}/history")
+    public List<AppointmentHistoryResponse> history(@PathVariable Long id) {
+        return historyService.patientHistory(id);
     }
 
     @GetMapping("/me")

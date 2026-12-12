@@ -5,6 +5,8 @@ import com.example.medicare.dto.CompleteRequest;
 import com.example.medicare.dto.RejectRequest;
 import com.example.medicare.enums.AppointmentStatus;
 import com.example.medicare.service.AppointmentService;
+import com.example.medicare.service.AppointmentHistoryService;
+import com.example.medicare.dto.AppointmentHistoryResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.format.annotation.DateTimeFormat;
@@ -21,12 +23,18 @@ import java.util.List;
 public class DoctorAppointmentController {
 
     private final AppointmentService service;
+    private final AppointmentHistoryService historyService;
 
     @GetMapping
     public List<AppointmentResponse> byDate(
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
             @RequestParam(required = false) AppointmentStatus status) {
         return service.doctorAppointmentsByDate(date, status);
+    }
+
+    @GetMapping("/{id}/history")
+    public List<AppointmentHistoryResponse> history(@PathVariable Long id) {
+        return historyService.doctorHistory(id);
     }
 
     @PatchMapping("/{id}/confirm")

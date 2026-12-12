@@ -57,9 +57,11 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 
 /**
  * MySQL integration tests: no @Transactional on the test class or methods.
@@ -667,5 +669,97 @@ class AppointmentConcurrencyIntegrationTest {
         assertEquals(0L, jdbc.queryForObject(
                 "SELECT COUNT(*) FROM booking_idempotency WHERE idempotency_key = ?",
                 Long.class, key));
+    }
+
+
+    @Test
+    void patientHistoryShowsBookingAndCancellation() throws Exception {
+        Doctor d = doctor();
+        Slot s = slot(d, 17, 0);
+        User owner = patientUser();
+        AppointmentResponse booked = book(owner, s);
+        runAs(owner, () -> appointmentService.cancelByPatient(
+                booked.id(), new CancelRequest("Cannot attend")));
+
+        mvc.perform(get("/api/appointments/{id}/history", booked.id())
+                        .header("Authorization", "Bearer " + jwtService.generateToken(owner)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].fromStatus").doesNotExist())
+                .andExpect(jsonPath("$[0].toStatus").value("PENDING"))
+                .andExpect(jsonPath("$[0].actorRole").value("PATIENT"))
+                .andExpect(jsonPath("$[1].fromStatus").value("PENDING"))
+                .andExpect(jsonPath("$[1].toStatus").value("CANCELLED"))
+                .andExpect(jsonPath("$[1].note").value("Bệnh nhân hủy: Cannot attend"))
+                .andExpect(jsonPath("$[1].changedAt").exists());
+        assertEquals(Long.valueOf(2), jdbc.queryForObject(
+                "SELECT COUNT(*) FROM appointment_status_history WHERE appointment_id = ?",
+                Long.class, booked.id()));
+    }
+
+    @Test
+    void patientCannotReadSomeoneElsesHistory() throws Exception {
+        Doctor d = doctor();
+        Slot s = slot(d, 17, 30);
+        User owner = patientUser();
+        User outsider = patientUser();
+        AppointmentResponse booked = book(owner, s);
+
+        mvc.perform(get("/api/appointments/{id}/history", booked.id())
+                        .header("Authorization", "Bearer " + jwtService.generateToken(outsider)))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void onlyAssignedDoctorCanReadAppointmentHistory() throws Exception {
+        Doctor assigned = doctor();
+        Doctor outsider = doctor();
+        Slot s = slot(assigned, 18, 0);
+        AppointmentResponse booked = book(patientUser(), s);
+
+        mvc.perform(get("/api/doctor/appointments/{id}/history", booked.id())
+                        .header("Authorization", "Bearer " + jwtService.generateToken(assigned.getUser())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].toStatus").value("PENDING"));
+        mvc.perform(get("/api/doctor/appointments/{id}/history", booked.id())
+                        .header("Authorization", "Bearer " + jwtService.generateToken(outsider.getUser())))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void reschedulingPendingAppointmentKeepsAnAuditEntry() throws Exception {
+        Doctor d = doctor();
+        Slot original = slot(d, 18, 30);
+        Slot destination = slot(d, 19, 0);
+        User patient = patientUser();
+        AppointmentResponse booked = book(patient, original);
+        runAs(patient, () -> appointmentService.rescheduleByPatient(
+                booked.id(), new RescheduleRequest(destination.getId())));
+
+        mvc.perform(get("/api/appointments/{id}/history", booked.id())
+                        .header("Authorization", "Bearer " + jwtService.generateToken(patient)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].toStatus").value("PENDING"))
+                .andExpect(jsonPath("$[1].fromStatus").value("PENDING"))
+                .andExpect(jsonPath("$[1].toStatus").value("PENDING"))
+                .andExpect(jsonPath("$[1].actorRole").value("PATIENT"));
+        assertEquals(Long.valueOf(2), jdbc.queryForObject(
+                "SELECT COUNT(*) FROM appointment_status_history WHERE appointment_id = ?",
+                Long.class, booked.id()));
+    }
+
+    @Test
+    void bookingRetryDoesNotDuplicateHistory() throws Exception {
+        Doctor d = doctor();
+        Slot s = slot(d, 19, 30);
+        User patient = patientUser();
+        String key = UUID.randomUUID().toString();
+        var first = bookHttp(patient, s, "audit retry", key);
+        var second = bookHttp(patient, s, "audit retry", key);
+        assertEquals(201, first.getResponse().getStatus());
+        assertEquals(201, second.getResponse().getStatus());
+        assertEquals(bookingId(first), bookingId(second));
+        assertEquals(Long.valueOf(1), jdbc.queryForObject(
+                "SELECT COUNT(*) FROM appointment_status_history WHERE appointment_id = ?",
+                Long.class, bookingId(first)));
     }
 }
