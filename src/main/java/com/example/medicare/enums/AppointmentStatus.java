@@ -10,8 +10,8 @@ public enum AppointmentStatus {
     // Định nghĩa các trạng thái được phép chuyển sang
     private static final Map<AppointmentStatus, Set<AppointmentStatus>> ALLOWED = Map.of(
             PENDING,   Set.of(CONFIRMED, REJECTED, CANCELLED, EXPIRED),
-            CONFIRMED, Set.of(ARRIVED, CANCELLED, NO_SHOW),
-            ARRIVED,   Set.of(COMPLETED, NO_SHOW),
+            CONFIRMED, Set.of(PENDING, ARRIVED, CANCELLED, NO_SHOW),
+            ARRIVED,   Set.of(COMPLETED),
             COMPLETED, Set.of(),
             REJECTED,  Set.of(),
             CANCELLED, Set.of(),

@@ -106,59 +106,59 @@ public class AppointmentService {
 
     @Transactional
     public AppointmentResponse rescheduleByPatient(Long id, RescheduleRequest req) {
-        Appointment a = apptRepo.findById(id)
-                .orElseThrow(() -> new BusinessException(HttpStatus.NOT_FOUND, "Không tìm thấy lịch"));
-        Patient p = currentUserService.getCurrentPatient();
+        if (req == null || req.newSlotId() == null) {
+            throw new BusinessException("Khung giờ mới không hợp lệ");
+        }
 
-        // 1. Kiểm tra quyền
-        if (!a.getPatient().getId().equals(p.getId())) {
+        // Serialize reschedule requests for the same appointment.
+        Appointment a = apptRepo.findByIdForUpdate(id)
+                .orElseThrow(() -> new BusinessException(HttpStatus.NOT_FOUND, "Không tìm thấy lịch"));
+        Patient patient = currentUserService.getCurrentPatient();
+
+        if (!a.getPatient().getId().equals(patient.getId())) {
             throw new BusinessException(HttpStatus.FORBIDDEN, "Không có quyền đổi lịch này");
         }
-        // 2. Kiểm tra trạng thái
         if (a.getStatus() != AppointmentStatus.PENDING && a.getStatus() != AppointmentStatus.CONFIRMED) {
             throw new BusinessException("Không thể đổi lịch ở trạng thái này");
         }
-        // 3. Kiểm tra thời gian (phải trước 2 tiếng)
         if (!canModifyBeforeStart(a, props.getCancelMinHours())) {
-            throw new BusinessException("Chỉ được đổi lịch trước giờ khám ít nhất " + props.getCancelMinHours() + " giờ");
+            throw new BusinessException("Chỉ được đổi lịch trước giờ khám ít nhất "
+                    + props.getCancelMinHours() + " giờ");
         }
 
-        // 4. Lấy slot mới và kiểm tra (Dùng findByIdForUpdate để khóa slot, tránh 2 người đổi cùng lúc)
+        Slot oldSlot = a.getSlot();
+        if (oldSlot.getId().equals(req.newSlotId())) {
+            throw new BusinessException("Khung giờ mới phải khác khung giờ hiện tại");
+        }
+
+        // Lock the destination slot to prevent double booking of that slot.
         Slot newSlot = slotRepo.findByIdForUpdate(req.newSlotId())
                 .orElseThrow(() -> new BusinessException(HttpStatus.NOT_FOUND, "Không tìm thấy khung giờ mới"));
-        if (newSlot.getStatus() != SlotStatus.AVAILABLE) {
-            throw new BusinessException(HttpStatus.CONFLICT, "Khung giờ mới đã được người khác đặt");
-        }
+        validateRescheduleSlot(patient, newSlot, a.getId());
 
-        // 5. Nhả slot cũ, giữ slot mới
-        Slot oldSlot = a.getSlot();
-        oldSlot.setStatus(SlotStatus.AVAILABLE);
-        slotRepo.save(oldSlot);
-
+        // All following changes share one transaction; any RuntimeException rolls them back.
         newSlot.setStatus(SlotStatus.BOOKED);
         slotRepo.save(newSlot);
 
-        // 6. Cập nhật appointment
         AppointmentStatus oldStatus = a.getStatus();
         a.setSlot(newSlot);
         a.setDoctor(newSlot.getDoctor());
         a.setExpiresAt(computeExpiry(newSlot));
-        a.setConfirmedAt(null); // Reset thời gian xác nhận
+        a.setConfirmedAt(null);
 
-        // Nếu lịch đã được xác nhận (CONFIRMED) mà đổi giờ, phải quay về PENDING để bác sĩ duyệt lại
+        String note = "Bệnh nhân đổi lịch sang " + newSlot.getSlotDate() + " " + newSlot.getStartTime();
         if (oldStatus == AppointmentStatus.CONFIRMED) {
-            transition(a, AppointmentStatus.PENDING, currentUserService.getCurrentUser(),
-                    "Bệnh nhân đổi lịch sang " + newSlot.getSlotDate() + " " + newSlot.getStartTime());
+            transition(a, AppointmentStatus.PENDING, currentUserService.getCurrentUser(), note);
         } else {
-            // Nếu đang chờ xác nhận (PENDING) thì vẫn giữ PENDING, chỉ cần lưu lại lịch sử thay đổi
-            saveHistory(a, oldStatus, AppointmentStatus.PENDING, currentUserService.getCurrentUser(),
-                    "Bệnh nhân đổi lịch sang " + newSlot.getSlotDate() + " " + newSlot.getStartTime());
+            saveHistory(a, oldStatus, AppointmentStatus.PENDING, currentUserService.getCurrentUser(), note);
         }
 
+        // Do not reopen old slots that are already past the online booking cutoff.
+        releaseSlot(oldSlot);
         apptRepo.save(a);
-
         return AppointmentResponse.from(a);
-    } // <--- ĐÃ THÊM DẤU NGOẶC NHỌN BỊ THIẾU Ở ĐÂY
+    }
+
 
     // ============ DOCTOR ============
 
@@ -314,6 +314,36 @@ public class AppointmentService {
         }
     }
 
+    /**
+     * Validate the destination without counting the appointment being rescheduled
+     * as an additional active appointment.
+     */
+    private void validateRescheduleSlot(Patient patient, Slot slot, Long currentAppointmentId) {
+        if (slot.getDoctor() == null || !slot.getDoctor().isActive()) {
+            throw new BusinessException("Bác sĩ hiện không nhận lịch");
+        }
+        if (slot.getStatus() != SlotStatus.AVAILABLE) {
+            throw new BusinessException(HttpStatus.CONFLICT, "Khung giờ mới đã được người khác đặt");
+        }
+        if (!slot.getStartTime().isBefore(slot.getEndTime())) {
+            throw new BusinessException("Khung giờ khám không hợp lệ");
+        }
+
+        LocalDateTime start = LocalDateTime.of(slot.getSlotDate(), slot.getStartTime());
+        if (LocalDateTime.now().plusHours(props.getMinAdvanceHours()).isAfter(start)) {
+            throw new BusinessException("Phải đặt trước ít nhất " + props.getMinAdvanceHours() + " giờ");
+        }
+        if (slot.getSlotDate().isAfter(LocalDate.now().plusDays(props.getMaxAdvanceDays()))) {
+            throw new BusinessException("Chỉ được đặt trước tối đa " + props.getMaxAdvanceDays() + " ngày");
+        }
+        List<Appointment> overlapping = apptRepo.findOverlappingForPatient(
+                patient.getId(), slot.getSlotDate(), slot.getStartTime(), slot.getEndTime(), currentAppointmentId);
+        if (!overlapping.isEmpty()) {
+            throw new BusinessException("Bạn đã có lịch khác trùng khung giờ này");
+        }
+    }
+
+
     private Instant computeExpiry(Slot slot) {
         LocalDateTime slotStart = LocalDateTime.of(slot.getSlotDate(), slot.getStartTime());
         LocalDateTime byTimeout = LocalDateTime.now().plusHours(props.getConfirmTimeoutHours());
@@ -354,10 +384,13 @@ public class AppointmentService {
     }
 
     private void releaseSlot(Slot slot) {
-        if (slot != null) {
-            slot.setStatus(SlotStatus.AVAILABLE);
-            slotRepo.save(slot);
+        if (slot == null || slot.getStatus() != SlotStatus.BOOKED) {
+            return;
         }
+        LocalDateTime start = LocalDateTime.of(slot.getSlotDate(), slot.getStartTime());
+        boolean bookableAgain = !LocalDateTime.now().plusHours(props.getMinAdvanceHours()).isAfter(start);
+        slot.setStatus(bookableAgain ? SlotStatus.AVAILABLE : SlotStatus.BLOCKED);
+        slotRepo.save(slot);
     }
 
     private void saveHistory(Appointment a, AppointmentStatus from, AppointmentStatus to, User by, String note) {
