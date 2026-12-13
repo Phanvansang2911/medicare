@@ -1,110 +1,118 @@
-import { Link, useNavigate } from 'react-router-dom';
+import { useState } from 'react';
+import { Link, NavLink, useNavigate } from 'react-router-dom';
+
+function NavigationIcon({ name, size = 17 }) {
+  const base = { width: size, height: size, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true };
+  if (name === 'home') return <svg {...base}><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z" /></svg>;
+  if (name === 'calendar') return <svg {...base}><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M7 3v4M17 3v4M3 10h18M8 15h3" /></svg>;
+  if (name === 'history') return <svg {...base}><path d="M3 12a9 9 0 1 0 2.6-6.4L3 8" /><path d="M3 3v5h5M12 7v5l3 2" /></svg>;
+  if (name === 'clock') return <svg {...base}><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>;
+  if (name === 'users') return <svg {...base}><circle cx="9" cy="8" r="3" /><path d="M3 20v-2a6 6 0 0 1 12 0v2M16 5a3 3 0 0 1 0 6M17 14a5 5 0 0 1 4 5v1" /></svg>;
+  if (name === 'queue') return <svg {...base}><path d="M4 6h16M4 12h10M4 18h7" /><circle cx="18" cy="17" r="3" /><path d="m17 17 1 1 2-2" /></svg>;
+  if (name === 'shield') return <svg {...base}><path d="m12 2 8 4v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6z" /><path d="m9 12 2 2 4-4" /></svg>;
+  if (name === 'user') return <svg {...base}><circle cx="12" cy="8" r="4" /><path d="M4 21a8 8 0 0 1 16 0" /></svg>;
+  if (name === 'logout') return <svg {...base}><path d="M10 17l5-5-5-5M15 12H3" /><path d="M12 3h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-6" /></svg>;
+  if (name === 'menu') return <svg {...base}><path d="M4 7h16M4 12h16M4 17h16" /></svg>;
+  if (name === 'close') return <svg {...base}><path d="M5 5l14 14M19 5 5 19" /></svg>;
+  return null;
+}
+
+const roleLabels = {
+  PATIENT: 'Bệnh nhân',
+  DOCTOR: 'Bác sĩ',
+  RECEPTIONIST: 'Lễ tân',
+  ADMIN: 'Quản trị',
+};
 
 export default function Navbar() {
-    const navigate = useNavigate();
-    const userStr = localStorage.getItem('user');
-    const user = userStr ? JSON.parse(userStr) : null;
+  const navigate = useNavigate();
+  const [isMenuOpen, setMenuOpen] = useState(false);
+  const userStr = localStorage.getItem('user');
+  const user = (() => { try { return userStr ? JSON.parse(userStr) : null; } catch { return null; } })();
+  const role = user?.role || 'GUEST';
 
-    const handleLogout = () => {
-        localStorage.removeItem('token');
-        localStorage.removeItem('user');
-        navigate('/login');
-        window.location.reload();
-    };
+  const links = [{ to: '/', label: 'Tổng quan', icon: 'home' }];
+  if (role === 'PATIENT') {
+    links.push({ to: '/patient', label: 'Đặt lịch khám', icon: 'calendar' });
+    links.push({ to: '/patient/history', label: 'Lịch sử khám', icon: 'history' });
+  }
+  if (role === 'DOCTOR') {
+    links.push({ to: '/doctor/schedules', label: 'Ca làm việc', icon: 'clock' });
+    links.push({ to: '/doctor', label: 'Lịch hẹn', icon: 'calendar' });
+    links.push({ to: '/doctor/queue', label: 'Hàng đợi khám', icon: 'queue' });
+  }
+  if (role === 'RECEPTIONIST') {
+    links.push({ to: '/reception', label: 'Quầy tiếp nhận', icon: 'users' });
+  }
+  if (role === 'ADMIN') {
+    links.push({ to: '/admin', label: 'Quản trị hệ thống', icon: 'shield' });
+  }
 
-    return (
-        <nav className="sticky top-0 z-50 bg-white/80 backdrop-blur-md border-b border-gray-100 shadow-sm transition-all">
-            <div className="w-full px-6 lg:px-10">
-                <div className="flex justify-between h-16 items-center">
+  const handleLogout = () => {
+    localStorage.removeItem('token');
+    localStorage.removeItem('user');
+    setMenuOpen(false);
+    navigate('/login');
+    window.location.reload();
+  };
 
-                    {/* LOGO NỔI BẬT */}
-                    <Link to="/" className="flex items-center space-x-2 group">
-                        <div className="w-10 h-10 bg-gradient-to-br from-blue-500 to-cyan-400 rounded-xl flex items-center justify-center shadow-lg shadow-blue-200 group-hover:scale-105 transition-transform">
-                            <svg className="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="3" d="M12 4v16m8-8H4"></path>
-                            </svg>
-                        </div>
-                        <span className="text-2xl font-extrabold bg-clip-text text-transparent bg-gradient-to-r from-blue-700 to-cyan-500 tracking-tight">
-              MediCare
+  return (
+    <header className={`mc-header mc-role-${role.toLowerCase()}`}>
+      <div className="mc-header__main">
+        <div className="mc-header__inner">
+          <Link to="/" className="mc-brand" onClick={() => setMenuOpen(false)} aria-label="MediCare - Trang chủ">
+            <span className="mc-brand__mark" aria-hidden="true">
+              <svg width="23" height="23" viewBox="0 0 24 24" fill="none"><path d="M12 4v16M4 12h16" stroke="white" strokeWidth="3.5" strokeLinecap="round" /></svg>
             </span>
-                    </Link>
+            <span className="mc-brand__copy"><strong>Medi<span>Care</span></strong><small>CLINIC MANAGEMENT</small></span>
+          </Link>
 
-                    {/* MENU BÊN PHẢI */}
-                    <div className="flex items-center space-x-6">
-                        <Link to="/" className="text-gray-600 font-medium hover:text-blue-600 transition-colors">
-                            Trang chủ
-                        </Link>
+          <nav id="mc-nav-links" className={`mc-nav ${isMenuOpen ? 'mc-nav--open' : ''}`} aria-label="Điều hướng chính">
+            {links.map((item) => (
+              <NavLink
+                key={item.to}
+                to={item.to}
+                end={item.to === '/'}
+                onClick={() => setMenuOpen(false)}
+                className={({ isActive }) => `mc-nav__link ${isActive ? 'mc-nav__link--active' : ''}`}
+              >
+                <NavigationIcon name={item.icon} />
+                <span>{item.label}</span>
+              </NavLink>
+            ))}
+          </nav>
 
-                        {/* NÚT ĐẶT LỊCH KHÁM (Hiển thị cho Bệnh nhân) */}
-                        {user?.role === 'PATIENT' && (
-                            <Link
-                                to="/patient"
-                                className="bg-cyan-50 text-cyan-600 border border-cyan-200 px-4 py-2 rounded-lg font-bold hover:bg-cyan-500 hover:text-white transition-all flex items-center shadow-sm"
-                            >
-                                <svg className="w-5 h-5 mr-1.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path>
-                                </svg>
-                                Đặt lịch khám
-                            </Link>
-                        )}
-
-                        {/* MENU DÀNH RIÊNG CHO TỪNG ROLE */}
-                        {user?.role === 'PATIENT' && (
-                            <Link to="/patient/history" className="text-gray-600 font-medium hover:text-blue-600 transition-colors">
-                                Lịch sử khám
-                            </Link>
-                        )}
-
-                        {user?.role === 'DOCTOR' && (
-                            <>
-                                <Link to="/doctor/schedules" className="text-gray-600 font-medium hover:text-blue-600 transition-colors">
-                                    Ca làm việc
-                                </Link>
-                                <Link to="/doctor" className="text-gray-600 font-medium hover:text-blue-600 transition-colors">
-                                    Quản lý lịch hẹn
-                                </Link>
-                            </>
-                        )}
-
-                        {user?.role === 'ADMIN' && (
-                            <Link to="/admin" className="text-gray-600 font-medium hover:text-blue-600 transition-colors">
-                                Trang Quản trị
-                            </Link>
-                        )}
-
-                        {/* KHỐI TÀI KHOẢN (Đăng nhập / Avatar / Đăng xuất) */}
-                        {user ? (
-                            <div className="flex items-center space-x-4 pl-4 border-l border-gray-200">
-                                <Link to="/profile" className="flex items-center space-x-2 hover:opacity-80 transition-opacity">
-                                    <div className="w-8 h-8 rounded-full bg-blue-100 flex items-center justify-center text-blue-600 font-bold border border-blue-200">
-                                        {user.fullName ? user.fullName.charAt(0).toUpperCase() : 'U'}
-                                    </div>
-                                    <div className="hidden sm:block text-left">
-                                        <p className="text-sm font-semibold text-gray-800 leading-tight">{user.fullName}</p>
-                                        <p className="text-xs text-gray-500">{user.role}</p>
-                                    </div>
-                                </Link>
-                                <button
-                                    onClick={handleLogout}
-                                    className="text-sm font-medium text-red-500 hover:text-red-700 bg-red-50 px-3 py-1.5 rounded-lg hover:bg-red-100 transition-colors"
-                                >
-                                    Đăng xuất
-                                </button>
-                            </div>
-                        ) : (
-                            <div className="flex items-center space-x-3 pl-4 border-l border-gray-200">
-                                <Link to="/login" className="text-gray-600 font-medium hover:text-blue-600">
-                                    Đăng nhập
-                                </Link>
-                                <Link to="/register" className="bg-blue-600 text-white px-5 py-2 rounded-lg font-medium hover:bg-blue-700 shadow-md shadow-blue-200 transition-all">
-                                    Đăng ký
-                                </Link>
-                            </div>
-                        )}
-                    </div>
-
-                </div>
-            </div>
-        </nav>
-    );
+          <div className="mc-header__actions">
+            {user ? (
+              <>
+                <Link to="/profile" className="mc-account" title="Hồ sơ cá nhân" onClick={() => setMenuOpen(false)}>
+                  <span className="mc-account__avatar">{user.fullName?.trim()?.charAt(0)?.toUpperCase() || 'U'}</span>
+                  <span className="mc-account__copy"><strong>{user.fullName || 'Tài khoản MediCare'}</strong><small>{roleLabels[role] || role}</small></span>
+                </Link>
+                <button type="button" onClick={handleLogout} className="mc-logout" title="Đăng xuất">
+                  <NavigationIcon name="logout" />
+                  <span>Đăng xuất</span>
+                </button>
+              </>
+            ) : (
+              <div className="mc-guest-actions">
+                <Link to="/login" className="mc-login-link">Đăng nhập</Link>
+                <Link to="/register" className="mc-register-link">Tạo tài khoản</Link>
+              </div>
+            )}
+            <button type="button" className="mc-menu-toggle" onClick={() => setMenuOpen((old) => !old)}
+              aria-expanded={isMenuOpen} aria-controls="mc-nav-links" aria-label={isMenuOpen ? 'Đóng menu' : 'Mở menu'}>
+              <NavigationIcon name={isMenuOpen ? 'close' : 'menu'} size={22} />
+            </button>
+          </div>
+        </div>
+      </div>
+      <div className="mc-context">
+        <div className="mc-context__inner">
+          <span className="mc-context__left"><span className="mc-context__dot" />MediCare V2 <span className="mc-context__slash">/</span> {role === 'GUEST' ? 'Cổng thông tin phòng khám' : `Không gian ${roleLabels[role]?.toLowerCase() || 'làm việc'}`}</span>
+          <span className="mc-context__right">Quản lý lịch hẹn · Tiếp nhận · Khám bệnh</span>
+        </div>
+      </div>
+    </header>
+  );
 }

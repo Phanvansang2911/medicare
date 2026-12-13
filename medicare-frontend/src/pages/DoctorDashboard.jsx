@@ -1,15 +1,13 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import axiosClient from '../api/axiosClient';
 
 export default function DoctorDashboard() {
     const [appointments, setAppointments] = useState([]);
     const [date, setDate] = useState(new Date().toISOString().split('T')[0]);
-    const [loading, setLoading] = useState(false);
+    const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
 
-    const fetchAppointments = () => {
-        setLoading(true);
-        setError('');
+    const fetchAppointments = useCallback(() => {
         axiosClient.get(`/doctor/appointments?date=${date}`)
             .then(res => setAppointments(res.data || []))
             .catch(err => {
@@ -17,11 +15,11 @@ export default function DoctorDashboard() {
                 setError("Không thể tải dữ liệu. Vui lòng thử lại!");
             })
             .finally(() => setLoading(false));
-    };
+    }, [date]);
 
     useEffect(() => {
         fetchAppointments();
-    }, [date]);
+    }, [fetchAppointments]);
 
     const handleAction = async (id, action, extraData = null) => {
         try {
@@ -30,6 +28,8 @@ export default function DoctorDashboard() {
 
             await axiosClient.patch(url, payload);
             alert('Thao tác thành công!');
+            setLoading(true);
+            setError('');
             fetchAppointments();
         } catch (err) {
             alert(err.response?.data?.message || 'Có lỗi xảy ra!');
@@ -81,7 +81,7 @@ export default function DoctorDashboard() {
                     <input
                         type="date"
                         value={date}
-                        onChange={(e) => setDate(e.target.value)}
+                        onChange={(e) => { setLoading(true); setError(''); setDate(e.target.value); }}
                         className="border-none bg-white rounded-xl px-4 py-2 outline-none focus:ring-2 focus:ring-blue-500 font-semibold text-gray-800 shadow-sm cursor-pointer"
                     />
                 </div>
@@ -211,18 +211,10 @@ export default function DoctorDashboard() {
                                         )}
 
                                         {appt.status === 'ARRIVED' && (
-                                            <button
-                                                onClick={() => {
-                                                    const note = prompt('Nhập kết quả khám / Ghi chú của bác sĩ:');
-                                                    if (note) handleAction(appt.id, 'complete', { doctorNote: note });
-                                                }}
-                                                className="bg-purple-600 text-white px-5 py-2.5 rounded-xl text-sm font-bold shadow-md shadow-purple-200 hover:bg-purple-700 hover:-translate-y-0.5 transition-all flex items-center ml-auto"
-                                            >
-                                                <svg className="w-5 h-5 mr-1.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
-                                                Hoàn thành khám
-                                            </button>
+                                            <a href="/doctor/queue" className="inline-block bg-cyan-700 hover:bg-cyan-800 text-white px-4 py-2 rounded-xl font-bold text-sm">
+                                                Mở hàng đợi khám
+                                            </a>
                                         )}
-
                                         {['COMPLETED', 'CANCELLED', 'REJECTED', 'NO_SHOW'].includes(appt.status) && (
                                             <span className="text-gray-400 text-sm font-medium italic flex items-center justify-end">
                           <svg className="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 13l4 4L19 7"></path></svg>

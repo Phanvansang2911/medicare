@@ -322,8 +322,8 @@ export default function Home() {
 
     // ================= GIAO DIỆN BỆNH NHÂN (GIỮ NGUYÊN NHƯ CŨ) =================
     return (
-        <div className="min-h-[calc(100vh-64px)] bg-[#0B1120] text-white">
-            <div className="relative overflow-hidden pt-16 pb-20">
+        <div className="min-h-[calc(100vh-64px)] overflow-x-clip bg-[#0B1120] text-white">
+            <div className="relative pt-16 pb-20">
                 <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[1000px] h-[500px] bg-blue-500/20 blur-[120px] rounded-full pointer-events-none"></div>
 
                 <div className="max-w-6xl mx-auto px-4 relative z-10 text-center">
@@ -381,27 +381,58 @@ export default function Home() {
                     </div>
 
                     <div className="flex flex-col md:flex-row items-center gap-4 w-full max-w-4xl mx-auto border-t border-white/10 pt-8">
-                        <form onSubmit={handleSearch} className="flex-grow w-full h-14 relative flex items-center bg-white/5 border border-white/20 rounded-full pl-2 pr-2 focus-within:bg-white/10 focus-within:border-cyan-400 transition-all shadow-lg">
+                        <form onSubmit={handleSearch} className="mc-doctor-search flex-grow w-full h-14 relative flex items-center bg-white/5 border border-white/20 rounded-full pl-2 pr-2 focus-within:bg-white/10 focus-within:border-cyan-400 transition-all shadow-lg">
 
                             {/* Dropdown chọn chuyên khoa (Đã custom lại) */}
-                            <div className="relative flex items-center h-full">
-                                <select
-                                    className="h-full bg-transparent text-white border-none outline-none cursor-pointer pl-4 pr-8 font-medium text-[15px] appearance-none z-10"
-                                    value={selectedSpecialtyFilter}
-                                    onChange={(e) => setSelectedSpecialtyFilter(e.target.value)}
+                            <div className="mc-specialty-picker relative flex items-center h-full">
+                                <details
+                                    className="mc-specialty-dropdown"
+                                    onBlur={(event) => {
+                                        if (!event.currentTarget.contains(event.relatedTarget)) {
+                                            event.currentTarget.open = false;
+                                        }
+                                    }}
                                 >
-                                    <option value="" className="text-gray-900 bg-white">Tất cả khoa</option>
-                                    {specialtiesList.map(s => (
-                                        <option key={s.id} value={s.id} className="text-gray-900 bg-white">{s.name}</option>
-                                    ))}
-                                </select>
-                                {/* Icon mũi tên tự vẽ */}
-                                <div className="absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none">
-                                    <svg className="w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7"></path></svg>
-                                </div>
+                                    <summary className="mc-specialty-dropdown__trigger" aria-label="Chọn chuyên khoa">
+                                        <span className="mc-specialty-dropdown__label">
+                                            {specialtiesList.find((specialty) => String(specialty.id) === String(selectedSpecialtyFilter))?.name || 'Tất cả khoa'}
+                                        </span>
+                                        <svg className="mc-specialty-dropdown__arrow" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                            <path d="m6 9 6 6 6-6" />
+                                        </svg>
+                                    </summary>
+                                    <div className="mc-specialty-dropdown__menu" role="group" aria-label="Danh sách chuyên khoa">
+                                        <button
+                                            type="button"
+                                            className={`mc-specialty-dropdown__option ${!selectedSpecialtyFilter ? 'is-selected' : ''}`}
+                                            aria-pressed={!selectedSpecialtyFilter}
+                                            onClick={(event) => {
+                                                setSelectedSpecialtyFilter('');
+                                                event.currentTarget.closest('details').open = false;
+                                            }}
+                                        >
+                                            <span>Tất cả khoa</span>
+                                            {!selectedSpecialtyFilter && <span className="mc-specialty-dropdown__check" aria-hidden="true">✓</span>}
+                                        </button>
+                                        {specialtiesList.map((specialty) => (
+                                            <button
+                                                type="button"
+                                                key={specialty.id}
+                                                className={`mc-specialty-dropdown__option ${String(selectedSpecialtyFilter) === String(specialty.id) ? 'is-selected' : ''}`}
+                                                aria-pressed={String(selectedSpecialtyFilter) === String(specialty.id)}
+                                                onClick={(event) => {
+                                                    setSelectedSpecialtyFilter(String(specialty.id));
+                                                    event.currentTarget.closest('details').open = false;
+                                                }}
+                                            >
+                                                <span>{specialty.name}</span>
+                                                {String(selectedSpecialtyFilter) === String(specialty.id) && <span className="mc-specialty-dropdown__check" aria-hidden="true">✓</span>}
+                                            </button>
+                                        ))}
+                                    </div>
+                                </details>
                             </div>
-
-                            {/* Vạch ngăn cách */}
+{/* Vạch ngăn cách */}
                             <div className="w-px h-6 bg-white/20 mx-2"></div>
 
                             {/* Icon kính lúp */}

@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import axiosClient from '../api/axiosClient';
 
 export default function AdminDashboard() {
@@ -19,16 +19,17 @@ export default function AdminDashboard() {
     });
     const [isSubmitting, setIsSubmitting] = useState(false);
 
-    const fetchData = async () => {
-        setLoading(true);
-        setError('');
-
+    const fetchData = useCallback(async () => {
         // Gọi 3 API độc lập, cái nào lỗi thì bỏ qua cái đó
         const results = await Promise.allSettled([
             axiosClient.get('/doctors'),
             axiosClient.get('/specialties'),
             axiosClient.get('/admin/appointments?page=0&size=100')
         ]);
+
+        setError(results.every((result) => result.status === 'rejected')
+            ? 'KhÃ´ng thá»ƒ táº£i dá»¯ liá»‡u quáº£n trá»‹. Vui lÃ²ng kiá»ƒm tra káº¿t ná»‘i.'
+            : '');
 
         if (results[0].status === 'fulfilled') {
             setDoctors(results[0].value.data || []);
@@ -49,11 +50,11 @@ export default function AdminDashboard() {
         });
 
         setLoading(false);
-    };
+    }, []);
 
     useEffect(() => {
-        fetchData();
-    }, []);
+        Promise.resolve().then(fetchData);
+    }, [fetchData]);
 
     const handleToggleDoctor = async (id) => {
         try {

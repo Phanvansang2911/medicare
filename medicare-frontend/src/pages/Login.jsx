@@ -28,7 +28,9 @@ export default function Login() {
             if (data.user.role === 'ADMIN') {
                 navigate('/admin'); // Sẽ làm sau
             } else if (data.user.role === 'DOCTOR') {
-                navigate('/doctor'); // Sẽ làm sau
+                navigate('/doctor');
+            } else if (data.user.role === 'RECEPTIONIST') {
+                navigate('/reception');
             } else {
                 navigate('/');
             }

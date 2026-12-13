@@ -12,7 +12,12 @@ export default function PatientBooking() {
 
     const [selectedSpec, setSelectedSpec] = useState('');
     const [selectedDoctor, setSelectedDoctor] = useState('');
-    const [selectedDate, setSelectedDate] = useState('');
+    const [selectedDate, setSelectedDate] = useState(() => {
+        const tomorrow = new Date();
+        tomorrow.setDate(tomorrow.getDate() + 1);
+        return new Date(tomorrow.getTime() - tomorrow.getTimezoneOffset() * 60000)
+            .toISOString().slice(0, 10);
+    });
     const [selectedSlot, setSelectedSlot] = useState(null);
     const [reason, setReason] = useState('');
 
@@ -37,9 +42,6 @@ export default function PatientBooking() {
             })
             .catch(err => console.error(err));
 
-        const tomorrow = new Date();
-        tomorrow.setDate(tomorrow.getDate() + 1);
-        setSelectedDate(tomorrow.toISOString().split('T')[0]);
     }, [urlSpecId]);
 
     // 2. Tải bác sĩ khi chọn chuyên khoa
@@ -53,9 +55,12 @@ export default function PatientBooking() {
                 .then(res => {
                     setDoctors(res.data);
                     if (urlDocId) {
+                        setLoadingSlots(true);
+                        setSelectedSlot(null);
                         setSelectedDoctor(urlDocId);
                     } else {
                         setSelectedDoctor('');
+                        setLoadingSlots(false);
                     }
                     setSlots([]);
                 })
@@ -65,24 +70,25 @@ export default function PatientBooking() {
 
     // 3. Tải Slot trống khi chọn Bác sĩ & Ngày
     useEffect(() => {
-        if (selectedDoctor && selectedDate) {
-            setLoadingSlots(true);
-            setSlots([]); // Xóa danh sách cũ ngay lập tức
-            setSelectedSlot(null);
-            setError(''); // Xóa lỗi cũ
-
-            axiosClient.get(`/doctors/${selectedDoctor}/slots?date=${selectedDate}`)
-                .then(res => {
-                    // Chỉ lấy các slot có trạng thái AVAILABLE
-                    const availableSlots = res.data.filter(slot => slot.status === 'AVAILABLE');
-                    setSlots(availableSlots);
-                })
-                .catch(err => {
-                    console.error("Lỗi lấy slot:", err);
-                    setSlots([]);
-                })
-                .finally(() => setLoadingSlots(false));
-        }
+        if (!selectedDoctor || !selectedDate) return;
+        const controller = new AbortController();
+        axiosClient.get(`/doctors/${selectedDoctor}/slots?date=${selectedDate}`, {
+            signal: controller.signal,
+        })
+            .then(res => {
+                if (controller.signal.aborted) return;
+                const availableSlots = res.data.filter(slot => slot.status === 'AVAILABLE');
+                setSlots(availableSlots);
+            })
+            .catch(err => {
+                if (controller.signal.aborted || err.code === 'ERR_CANCELED') return;
+                console.error("Lỗi lấy slot:", err);
+                setSlots([]);
+            })
+            .finally(() => {
+                if (!controller.signal.aborted) setLoadingSlots(false);
+            });
+        return () => controller.abort();
     }, [selectedDoctor, selectedDate]);
 
     // 4. Đặt lịch
@@ -169,7 +175,13 @@ export default function PatientBooking() {
                                     !selectedSpec ? 'opacity-50 cursor-not-allowed' : 'focus:border-blue-600 focus:ring-4 focus:ring-blue-100'
                                 }`}
                                 value={selectedDoctor}
-                                onChange={(e) => setSelectedDoctor(e.target.value)}
+                                onChange={(e) => {
+                                        setLoadingSlots(Boolean(e.target.value));
+                                        setSlots([]);
+                                        setSelectedSlot(null);
+                                        setError('');
+                                        setSelectedDoctor(e.target.value);
+                                    }}
                                 disabled={!selectedSpec}
                             >
                                 <option value="">{selectedSpec ? '-- Chọn bác sĩ khám --' : 'Vui lòng chọn chuyên khoa trước'}</option>
@@ -188,7 +200,13 @@ export default function PatientBooking() {
                                 type="date"
                                 className="w-full bg-gray-50 border-2 border-gray-300 text-gray-900 text-lg font-medium rounded-2xl px-5 py-4 outline-none focus:border-blue-600 focus:ring-4 focus:ring-blue-100 transition-all cursor-pointer"
                                 value={selectedDate}
-                                onChange={(e) => setSelectedDate(e.target.value)}
+                                onChange={(e) => {
+                                        setLoadingSlots(Boolean(selectedDoctor && e.target.value));
+                                        setSlots([]);
+                                        setSelectedSlot(null);
+                                        setError('');
+                                        setSelectedDate(e.target.value);
+                                    }}
                                 min={new Date().toISOString().split('T')[0]}
                             />
                         </div>

@@ -17,10 +17,9 @@ export default function PatientHistory() {
     const [modalLoading, setModalLoading] = useState(false);
 
     const fetchHistory = () => {
-        setLoading(true);
         axiosClient.get('/appointments/me?page=0&size=50')
             .then(res => setAppointments(res.data.content || []))
-            .catch(err => setError('Không thể tải lịch sử. Vui lòng thử lại sau.'))
+            .catch(() => setError('Không thể tải lịch sử. Vui lòng thử lại sau.'))
             .finally(() => setLoading(false));
     };
 
@@ -55,13 +54,13 @@ export default function PatientHistory() {
         setNewDate(new Date().toISOString().split('T')[0]);
         setNewSlots([]);
         setSelectedNewSlot(null);
+        setModalLoading(true);
         setIsModalOpen(true);
     };
 
     // Tải slot mới khi chọn ngày trong Modal
     useEffect(() => {
         if (isModalOpen && currentAppt && newDate) {
-            setModalLoading(true);
             axiosClient.get(`/doctors/${currentAppt.doctorId}/slots?date=${newDate}`)
                 .then(res => setNewSlots(res.data))
                 .catch(err => console.error(err))
@@ -217,7 +216,12 @@ export default function PatientHistory() {
                                     type="date"
                                     value={newDate}
                                     min={new Date().toISOString().split('T')[0]}
-                                    onChange={(e) => setNewDate(e.target.value)}
+                                    onChange={(e) => {
+                                    setModalLoading(true);
+                                    setNewSlots([]);
+                                    setSelectedNewSlot(null);
+                                    setNewDate(e.target.value);
+                                }}
                                     className="w-full border-2 border-gray-300 p-4 rounded-xl text-lg font-medium outline-none focus:border-orange-500 transition-colors cursor-pointer"
                                 />
                                 <div className="mt-6 bg-orange-50 p-4 rounded-xl border border-orange-100">

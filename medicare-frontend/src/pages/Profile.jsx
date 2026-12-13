@@ -1,16 +1,19 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import axiosClient from '../api/axiosClient';
 
 export default function Profile() {
-    const [profile, setProfile] = useState(null);
-    const [isEditing, setIsEditing] = useState(false);
-    const [formData, setFormData] = useState({});
-    const [loading, setLoading] = useState(true);
-    const [error, setError] = useState('');
-
     const userStr = localStorage.getItem('user');
-    const user = userStr ? JSON.parse(userStr) : null;
+    const user = useMemo(() => {
+        try { return JSON.parse(userStr || 'null'); }
+        catch { return null; }
+    }, [userStr]);
     const role = user?.role;
+    const isClinical = role === 'PATIENT' || role === 'DOCTOR';
+    const [profile, setProfile] = useState(() => isClinical ? null : user);
+    const [isEditing, setIsEditing] = useState(false);
+    const [formData, setFormData] = useState(() => isClinical ? {} : user || {});
+    const [loading, setLoading] = useState(isClinical);
+    const [error, setError] = useState('');
 
     useEffect(() => {
         if (role === 'PATIENT') {
@@ -23,8 +26,6 @@ export default function Profile() {
                 .then(res => { setProfile(res.data); setFormData(res.data); })
                 .catch(() => setError('Lỗi tải hồ sơ bác sĩ'))
                 .finally(() => setLoading(false));
-        } else {
-            setProfile(user); setFormData(user); setLoading(false);
         }
     }, [role]);
 
@@ -55,6 +56,7 @@ export default function Profile() {
     const getRoleName = (r) => {
         if (r === 'DOCTOR') return 'Bác sĩ';
         if (r === 'PATIENT') return 'Bệnh nhân';
+        if (r === 'RECEPTIONIST') return 'Lễ tân';
         return 'Quản trị viên';
     };
 
