@@ -2,7 +2,7 @@
 
 ## Scope
 
-- JWT-authenticated `POST /api/ai/ask` (all signed-in users).
+- JWT-authenticated `POST /api/ai/ask` (PATIENT role only).
 - Reads from **one configured** Gemini File Search Store; no database migration.
 - Does **not** read patient medical records or invoke scheduling/appointment APIs.
 - Returns answer only when the provider supplies `file_citation` metadata.
