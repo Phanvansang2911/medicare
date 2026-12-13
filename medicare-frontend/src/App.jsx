@@ -13,6 +13,7 @@ import AdminDashboard from './pages/AdminDashboard';
 import ReceptionDashboard from './pages/ReceptionDashboard';
 import DoctorQueueDashboard from './pages/DoctorQueueDashboard';
 import RoleGate from './components/RoleGate';
+import AiAssistant from './pages/AiAssistant';
 
 function App() {
   return (
@@ -34,6 +35,7 @@ function App() {
               <Route path="/admin" element={<RoleGate role="ADMIN"><AdminDashboard /></RoleGate>} />
               <Route path="/reception" element={<RoleGate role="RECEPTIONIST"><ReceptionDashboard /></RoleGate>} />
               <Route path="/doctor/queue" element={<RoleGate role="DOCTOR"><DoctorQueueDashboard /></RoleGate>} />
+              <Route path="/ai-assistant" element={<RoleGate role="PATIENT"><AiAssistant /></RoleGate>} />
             </Routes>
           </main>
           <ClinicFooter />

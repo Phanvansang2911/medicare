@@ -3,6 +3,7 @@ import { Link, NavLink, useNavigate } from 'react-router-dom';
 
 function NavigationIcon({ name, size = 17 }) {
   const base = { width: size, height: size, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true };
+  if (name === 'sparkles') return <svg {...base}><path d="m12 3 1.5 5.5L19 10l-5.5 1.5L12 17l-1.5-5.5L5 10l5.5-1.5z"/><path d="m19 17 .7 1.3L21 19l-1.3.7L19 21l-.7-1.3L17 19l1.3-.7z"/></svg>;
   if (name === 'home') return <svg {...base}><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z" /></svg>;
   if (name === 'calendar') return <svg {...base}><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M7 3v4M17 3v4M3 10h18M8 15h3" /></svg>;
   if (name === 'history') return <svg {...base}><path d="M3 12a9 9 0 1 0 2.6-6.4L3 8" /><path d="M3 3v5h5M12 7v5l3 2" /></svg>;
@@ -35,6 +36,7 @@ export default function Navbar() {
   if (role === 'PATIENT') {
     links.push({ to: '/patient', label: 'Đặt lịch khám', icon: 'calendar' });
     links.push({ to: '/patient/history', label: 'Lịch sử khám', icon: 'history' });
+    links.push({ to: '/ai-assistant', label: 'Trợ lý AI', icon: 'sparkles' });
   }
   if (role === 'DOCTOR') {
     links.push({ to: '/doctor/schedules', label: 'Ca làm việc', icon: 'clock' });
