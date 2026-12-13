@@ -137,5 +137,39 @@ class AiAssistantServiceTest {
         when(rag.ask(question)).thenReturn(expected);
         assertEquals(expected, assistant.ask(question, context));
         verify(rag).ask(question);
-        verifyNoInteractions(liveData);
+        // Allow exact standalone specialty lookup without context.
+        verify(liveData).answerStandaloneSpecialty(
+                anyString()
+        );
+        // Medical questions must not invoke live queries.
+        verifyNoMoreInteractions(liveData);
+    }    @Test
+    void standaloneSpecialtyDoesNotCallGemini() {
+        String question = "Khoa nội";
+        AiChatResponse expected = new AiChatResponse(
+                "Danh sách bác sĩ Nội tổng quát",
+                List.of(),
+                false,
+                "LIVE_DATA"
+        );
+        when(liveData.answerStandaloneSpecialty(question))
+                .thenReturn(expected);
+        assertEquals(expected, assistant.ask(question));
+        verify(liveData)
+                .answerStandaloneSpecialty(question);
+        verifyNoInteractions(rag);
+    }
+    @Test
+    void unknownStandaloneQueryStillUsesNormalRagRouting() {
+        String question = "Tăng huyết áp là gì?";
+        AiChatResponse expected = new AiChatResponse(
+                "Medical answer",
+                List.of(),
+                false
+        );
+        when(liveData.answerStandaloneSpecialty(question))
+                .thenReturn(null);
+        when(rag.ask(question)).thenReturn(expected);
+        assertEquals(expected, assistant.ask(question));
+        verify(rag).ask(question);
     }}

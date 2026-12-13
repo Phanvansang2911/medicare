@@ -210,4 +210,126 @@ class MediCareLiveDataServiceTest {
         assertEquals("LIVE_DATA", response.answerType());
         assertEquals(1L, response.context().specialtyId());
         assertEquals("SPECIALTIES", response.context().topic());
+    }    @Test
+    void understandsShortSpecialtyQuestion() {
+        when(specialties.listAll())
+                .thenReturn(List.of(cardiology()));
+        var response = service.answer("Có những khoa nào?");
+        assertEquals("LIVE_DATA", response.answerType());
+        assertTrue(response.answer().contains("Tim mạch"));
+    }
+    @Test
+    void understandsSpecialtyLookupCommand() {
+        when(specialties.listAll())
+                .thenReturn(List.of(cardiology()));
+        var response = service.answer("Tra cứu chuyên khoa");
+        assertEquals("LIVE_DATA", response.answerType());
+        assertTrue(response.answer().contains("Tim mạch"));
+    }
+    @Test
+    void understandsShortSpecialtyQuestionWithContext() {
+        when(specialties.listAll())
+                .thenReturn(List.of(cardiology()));
+        var response = service.answer(
+                "Có những khoa nào?",
+                com.example.medicare.dto.AiConversationContext.empty()
+        );
+        assertEquals("LIVE_DATA", response.answerType());
+        assertTrue(response.answer().contains("Tim mạch"));
+    }
+    @Test
+    void understandsSpecialtyLookupCommandWithContext() {
+        when(specialties.listAll())
+                .thenReturn(List.of(cardiology()));
+        var response = service.answer(
+                "Tra cứu chuyên khoa",
+                com.example.medicare.dto.AiConversationContext.empty()
+        );
+        assertEquals("LIVE_DATA", response.answerType());
+        assertTrue(response.answer().contains("Tim mạch"));
+    }    @Test
+    void findsPediatricDoctorsUsingReversedSpecialtyName() {
+        var pediatric = new SpecialtyResponse(
+                2L, "Nhi khoa", "", true
+        );
+        var pediatricDoctor = new DoctorResponse(
+                20L, 200L,
+                "Bác sĩ Nhi kiểm thử",
+                null, null,
+                2L, "Nhi khoa",
+                "BS", "", true
+        );
+        when(specialties.listAll())
+                .thenReturn(List.of(pediatric));
+        when(doctors.search(2L, null))
+                .thenReturn(List.of(pediatricDoctor));
+        var response = service.answer(
+                "Bác sĩ khoa Nhi",
+                com.example.medicare.dto.AiConversationContext.empty()
+        );
+        assertEquals("LIVE_DATA", response.answerType());
+        assertTrue(response.answer().contains(
+                "Bác sĩ Nhi kiểm thử"
+        ));
+        verify(doctors).search(2L, null);
+        verify(doctors, never()).search(null, null);
+    }
+    @Test
+    void doesNotReturnAllDoctorsForUnknownSpecialty() {
+        when(specialties.listAll()).thenReturn(
+                List.of(cardiology())
+        );
+        var response = service.answer(
+                "Bác sĩ khoa Không gian vũ trụ",
+                com.example.medicare.dto.AiConversationContext.empty()
+        );
+        assertEquals("CLARIFICATION", response.answerType());
+        verifyNoInteractions(doctors);
+    }
+    @Test
+    void handlesSpecialtyWithoutDoctors() {
+        when(specialties.listAll()).thenReturn(
+                List.of(new SpecialtyResponse(
+                        4L, "Tai mũi họng", "", true
+                ))
+        );
+        when(doctors.search(4L, null))
+                .thenReturn(List.of());
+        var response = service.answer(
+                "Bác sĩ khoa Tai mũi họng",
+                com.example.medicare.dto.AiConversationContext.empty()
+        );
+        assertEquals("LIVE_DATA", response.answerType());
+        assertTrue(response.answer().contains(
+                "không tìm thấy bác sĩ"
+        ));
+        verify(doctors).search(4L, null);
+        verify(doctors, never()).search(null, null);
+    }    @Test
+    void standaloneInternalMedicineUsesCorrectSpecialty() {
+        var internal = new SpecialtyResponse(
+                1L, "Nội tổng quát", "", true
+        );
+        var doctor = new DoctorResponse(
+                10L, 100L,
+                "Bác sĩ Nội kiểm thử",
+                null, null,
+                1L, "Nội tổng quát",
+                "BS", "", true
+        );
+        when(specialties.listAll())
+                .thenReturn(List.of(internal));
+        when(doctors.search(1L, null))
+                .thenReturn(List.of(doctor));
+        var response =
+                service.answerStandaloneSpecialty("Nội");
+        assertNotNull(response);
+        assertEquals("LIVE_DATA", response.answerType());
+        assertTrue(response.answer().contains(
+                "Bác sĩ Nội kiểm thử"
+        ));
+        assertNotNull(response.context());
+        assertEquals(1L, response.context().specialtyId());
+        verify(doctors).search(1L, null);
+        verify(doctors, never()).search(null, null);
     }}

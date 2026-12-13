@@ -7,6 +7,55 @@ import java.util.Locale;
 public class AiIntentClassifier {
     public AiIntent classify(String question) {
         String q = normalize(question);
+        if (AiQuestionNormalizer.isAssistantIntroduction(question)) {
+            return AiIntent.ABOUT_ASSISTANT;
+        }
+        if (AiQuestionNormalizer.has(question,
+                "benh nhan khac",
+                "tai khoan khac",
+                "mat khau",
+                "api key")) {
+            return AiIntent.CLARIFICATION;
+        }
+        if (AiQuestionNormalizer.has(question,
+                "huy lich", "huy hen")) {
+            return AiIntent.CANCEL_GUIDE;
+        }
+        if (AiQuestionNormalizer.has(question,
+                "doi lich", "doi gio kham", "doi ngay kham")) {
+            return AiIntent.RESCHEDULE_GUIDE;
+        }
+        if (AiQuestionNormalizer.has(question,
+                "nen kham khoa nao",
+                "nen kham chuyen khoa nao",
+                "nen di kham khoa nao",
+                "nen di kham chuyen khoa nao",
+                "nen den khoa nao",
+                "nen kham bac si nao")) {
+            return AiIntent.MEDICAL_RAG;
+        }
+        if (q.matches("^(danh sach |tim |xem |tra cuu )?bac si (chuyen )?khoa .+")
+                || q.matches("^(danh sach |tim |xem |tra cuu )?bac si (thuoc|ben|o) .+")) {
+            return AiIntent.LIVE_DATA;
+        }
+        if (q.matches("^(danh sach |tim |xem |tra cuu )?bac si( .*)?$")
+                || AiQuestionNormalizer.has(question,
+                    "con lich khong",
+                    "co lich kham khong")) {
+            if (!AiQuestionNormalizer.has(question,
+                    "chua benh",
+                    "dieu tri",
+                    "trieu chung",
+                    "chan doan",
+                    "nen kham",
+                    "ke don",
+                    "tu van benh")) {
+                return AiIntent.LIVE_DATA;
+            }
+        }
+        if (AiQuestionNormalizer.isSpecialtyLookup(question)) {
+            return AiIntent.LIVE_DATA;
+        }
         if (q.isBlank()) {
             return AiIntent.CLARIFICATION;
         }

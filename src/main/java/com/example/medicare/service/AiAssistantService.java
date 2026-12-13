@@ -50,6 +50,13 @@ public class AiAssistantService {
             return liveDataService.answer(question, context);
         }
         if (intent == AiIntent.MEDICAL_RAG) {
+            AiChatResponse specialtyAnswer =
+                    liveDataService.answerStandaloneSpecialty(
+                            question
+                    );
+            if (specialtyAnswer != null) {
+                return specialtyAnswer;
+            }
             return ragService.ask(question);
         }
         if (intent == AiIntent.LIVE_DATA) {

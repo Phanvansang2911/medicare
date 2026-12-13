@@ -53,11 +53,24 @@ public class MediCareLiveDataService {
         var specialties = specialtyService.listAll();
         SpecialtyResponse explicitSpecialty =
                 findSpecialty(q, specialties);
+        if (explicitSpecialty == null
+                && AiSpecialtyResolver.hasExplicitSpecialty(q)) {
+            return clarification("""
+                    Không xác định được chuyên khoa bạn yêu cầu.
+                    Vui lòng kiểm tra tên chuyên khoa
+                    hoặc hỏi "Danh sách chuyên khoa".
+                    """);
+        }
         Long specialtyId = explicitSpecialty == null
                 ? null : explicitSpecialty.id();
         boolean resetScope = has(q,
                 "tat ca", "toan bo", "toan he thong");
         boolean followUp = has(q,
+                "con lich khong",
+                "con lich trong",
+                "lich trong",
+                "khung gio",
+                "co lich kham khong",
                 "khoa do", "khoa nay", "bac si do",
                 "bac si nay", "thi sao", "tiep theo")
                 || q.matches("(hom nay|ngay mai|ngay kia)")
@@ -86,7 +99,7 @@ public class MediCareLiveDataService {
             topic = "SLOTS";
         } else if (has(q, "bac si")) {
             topic = "DOCTORS";
-        } else if (has(q, "chuyen khoa")) {
+        } else if (has(q, "chuyen khoa") || AiQuestionNormalizer.isSpecialtyLookup(question)) {
             topic = "SPECIALTIES";
         } else if (followUp && context != null) {
             topic = context.topic();
@@ -152,7 +165,21 @@ public class MediCareLiveDataService {
         }
         return clarification("Bạn vui lòng nói rõ yêu cầu tra cứu.");
     }
-    public AiChatResponse answer(String question) {
+    public AiChatResponse answerStandaloneSpecialty(
+            String question
+    ) {
+        var selected = AiSpecialtyResolver.resolveStandalone(
+                question,
+                specialtyService.listAll()
+        );
+        if (selected == null) {
+            return null;
+        }
+        return answer(
+                "bac si " + selected.name(),
+                com.example.medicare.dto.AiConversationContext.empty()
+        );
+    }    public AiChatResponse answer(String question) {
         String q = normalize(question);
         if (has(q, "cua toi", "toi co lich", "toi da dat",
                 "lich hen cua toi", "lich kham cua minh")) {
@@ -166,7 +193,7 @@ public class MediCareLiveDataService {
         if (has(q, "bac si")) {
             return doctors(q);
         }
-        if (has(q, "chuyen khoa")) {
+        if (has(q, "chuyen khoa") || AiQuestionNormalizer.isSpecialtyLookup(question)) {
             return specialties();
         }
         return clarification("""
@@ -193,6 +220,14 @@ public class MediCareLiveDataService {
     private AiChatResponse doctors(String question) {
         List<SpecialtyResponse> specialties = specialtyService.listAll();
         SpecialtyResponse selected = findSpecialty(question, specialties);
+        if (selected == null
+                && AiSpecialtyResolver.hasExplicitSpecialty(question)) {
+            return clarification("""
+                    Không xác định được chuyên khoa phù hợp.
+                    Bạn vui lòng nhập tên một chuyên khoa cụ thể
+                    hoặc hỏi "Danh sách chuyên khoa".
+                    """);
+        }
         List<DoctorResponse> doctors = activeDoctors(specialties, selected);
         String title = selected == null
                 ? "Bác sĩ đang hoạt động tại MediCare"
@@ -250,6 +285,14 @@ public class MediCareLiveDataService {
                 now.plusHours(bookingProperties.getMinAdvanceHours());
         List<SpecialtyResponse> specialties = specialtyService.listAll();
         SpecialtyResponse selected = findSpecialty(question, specialties);
+        if (selected == null
+                && AiSpecialtyResolver.hasExplicitSpecialty(question)) {
+            return clarification("""
+                    Không xác định được chuyên khoa phù hợp.
+                    Bạn vui lòng nhập tên một chuyên khoa cụ thể
+                    hoặc hỏi "Danh sách chuyên khoa".
+                    """);
+        }
         List<DoctorResponse> doctors = activeDoctors(specialties, selected);
         StringBuilder result = new StringBuilder()
                 .append("**Khung giờ còn trống ngày ")
@@ -375,12 +418,9 @@ public class MediCareLiveDataService {
             String question,
             List<SpecialtyResponse> specialties
     ) {
-        return specialties.stream()
-                .filter(item -> has(question, normalize(item.name())))
-                .max(java.util.Comparator.comparingInt(
-                        item -> normalize(item.name()).length()
-                ))
-                .orElse(null);
+        return AiSpecialtyResolver.resolve(
+                question, specialties
+        );
     }
     private String statusLabel(String status) {
         return switch (status) {
