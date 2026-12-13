@@ -6,7 +6,15 @@ import remarkGfm from 'remark-gfm';
 import '../styles/ai-assistant.css';
 
 const MAX_QUESTION_LENGTH = 1200;
-const DEMO_QUESTION = 'Tăng huyết áp có thể không có triệu chứng rõ ràng không?';
+const QUICK_QUESTIONS = [
+  'Xin chào, bạn giúp được gì?',
+  'Hướng dẫn đặt lịch khám',
+  'Quy định đặt lịch',
+  'Cách hủy lịch khám',
+  'Tôi muốn đổi lịch khám',
+  'Xem lịch sử khám',
+  'Tăng huyết áp là gì?'
+];
 
 function getUniqueCitationFiles(sources) {
   const files = new Map();
@@ -89,6 +97,7 @@ export default function AiAssistant() {
         role: 'assistant',
         text: typeof data?.answer === 'string' ? data.answer : 'Không có câu trả lời.',
         grounded: data?.grounded === true,
+        answerType: data?.answerType || 'MEDICAL_RAG',
         sources: Array.isArray(data?.sources) ? data.sources : [],
       }]);
     } catch (error) {
@@ -112,8 +121,8 @@ export default function AiAssistant() {
       <div className="mc-ai__container">
         <div className="mc-ai__heading">
           <div className="mc-ai__eyebrow"><span className="mc-ai__eyebrow-dot" /> MEDICARE V2 / AI KNOWLEDGE</div>
-          <h1>Trợ lý kiến thức <span>AI MediCare</span></h1>
-          <p>Tra cứu nội dung từ kho tài liệu tham khảo và xem nguồn đã được truy xuất.</p>
+          <h1>Trợ lý thông minh <span>AI MediCare</span></h1>
+          <p>Hỗ trợ sử dụng MediCare, hướng dẫn lịch khám và tra cứu kiến thức sức khỏe.</p>
         </div>
 
         <div className="mc-ai__notice" role="note">
@@ -128,21 +137,30 @@ export default function AiAssistant() {
           <div className="mc-ai__toolbar">
             <div className="mc-ai__agent">
               <span className="mc-ai__agent-mark" aria-hidden="true">✦</span>
-              <div><strong>AI Medical Knowledge Assistant</strong><small>Trả lời có dẫn chứng khi tìm thấy tài liệu</small></div>
+              <div><strong>AI MediCare Assistant</strong><small>Hỗ trợ hệ thống và kiến thức y khoa</small></div>
             </div>
-            <span className="mc-ai__status"><span /> RAG · File Search</span>
+            <span className="mc-ai__status"><span /> Hybrid AI · MediCare</span>
           </div>
 
           <div className="mc-ai__thread" ref={threadRef} aria-label="Nội dung hội thoại" aria-live="polite">
             {messages.length === 0 && (
               <div className="mc-ai__empty">
                 <span className="mc-ai__empty-icon" aria-hidden="true">✦</span>
-                <h2>Hỏi từ kho kiến thức MediCare</h2>
+                <h2>AI MediCare có thể giúp gì cho bạn?</h2>
                 <p>Khám phá kiến thức sức khỏe từ kho tài liệu tham khảo của MediCare. Nội dung đang trong giai đoạn thử nghiệm, chưa được chuyên gia y tế phê duyệt và không thay thế tư vấn của bác sĩ.</p>
                 {isLoggedIn && (
-                  <button className="mc-ai__suggestion" type="button" onClick={() => setQuestion(DEMO_QUESTION)}>
-                    {DEMO_QUESTION}
-                  </button>
+                  <div className="flex flex-wrap justify-center gap-2 mt-4">
+                    {QUICK_QUESTIONS.map(item => (
+                      <button
+                        key={item}
+                        className="mc-ai__suggestion"
+                        type="button"
+                        onClick={() => setQuestion(item)}
+                      >
+                        {item}
+                      </button>
+                    ))}
+                  </div>
                 )}
               </div>
             )}
@@ -170,7 +188,7 @@ export default function AiAssistant() {
                       Nhập lại câu hỏi
                     </button>
                   )}
-                  {item.role === 'assistant' && (
+                  {item.role === 'assistant' && (!item.answerType || item.answerType === 'MEDICAL_RAG') && (
                     <div className="mc-ai__evidence">
                       <span className={item.grounded && item.sources.length > 0 ? 'mc-ai__evidence-ok' : 'mc-ai__evidence-empty'}>
                         {item.grounded && item.sources.length > 0 ? 'Có nguồn tham khảo' : 'Chưa có nguồn xác minh'}
@@ -224,7 +242,7 @@ export default function AiAssistant() {
                   }}
                   maxLength={MAX_QUESTION_LENGTH}
                   rows={2}
-                  placeholder="Nhập câu hỏi kiến thức chung, không kèm thông tin bệnh nhân..."
+                  placeholder="Hỏi về MediCare hoặc kiến thức sức khỏe..."
                   disabled={isSending}
                 />
                 <button type="submit" disabled={isSending || question.trim().length < 3}>

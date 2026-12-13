@@ -1,0 +1,129 @@
+package com.example.medicare.service;
+import com.example.medicare.dto.AiIntent;
+import org.springframework.stereotype.Component;
+import java.text.Normalizer;
+import java.util.Locale;
+@Component
+public class AiIntentClassifier {
+    public AiIntent classify(String question) {
+        String q = normalize(question);
+        if (q.isBlank()) {
+            return AiIntent.CLARIFICATION;
+        }
+        if (q.matches("(xin chao|chao|chao ban|hello|hi|hey|alo|chao ai)")) {
+            return AiIntent.GREETING;
+        }
+        if (q.matches("(cam on|cam on ban|thanks|thank you|ok|oke)")) {
+            return AiIntent.THANKS;
+        }
+        if (has(q,
+                "ban la ai",
+                "ban giup duoc gi",
+                "ban lam duoc gi",
+                "ban co the giup gi",
+                "ban co the lam gi",
+                "ban co the giup toi nhu the nao",
+                "chuc nang cua chatbot")) {
+            return AiIntent.ABOUT_ASSISTANT;
+        }
+        if (has(q,
+                "lich cua toi",
+                "lich kham cua toi",
+                "toi co lich",
+                "toi da dat lich nao",
+                "lich hen cua toi",
+                "con lich trong",
+                "con lich kham",
+                "bac si nao con lich",
+                "danh sach bac si",
+                "co nhung bac si",
+                "co nhung chuyen khoa",
+                "danh sach chuyen khoa",
+                "medicare co chuyen khoa nao")) {
+            return AiIntent.LIVE_DATA;
+        }
+        if (has(q, "huy lich", "huy hen", "cancel appointment")) {
+            return AiIntent.CANCEL_GUIDE;
+        }
+        if (has(q,
+                "doi lich",
+                "doi gio kham",
+                "doi ngay kham",
+                "reschedule appointment")) {
+            return AiIntent.RESCHEDULE_GUIDE;
+        }
+        if (has(q,
+                "dat truoc bao lau",
+                "dat truoc may gio",
+                "dat truoc bao nhieu",
+                "dat lich truoc",
+                "quy dinh dat lich",
+                "gioi han dat lich",
+                "dieu kien dat lich",
+                "toi da bao nhieu lich")) {
+            return AiIntent.BOOKING_RULES;
+        }
+        if (has(q,
+                "trang thai lich",
+                "lich cho xac nhan",
+                "lich da xac nhan",
+                "pending la gi",
+                "confirmed la gi",
+                "lich het han")) {
+            return AiIntent.APPOINTMENT_STATUS;
+        }
+        if (has(q,
+                "lich su kham",
+                "lich su dat lich",
+                "xem lai lich hen")) {
+            return AiIntent.APPOINTMENT_HISTORY;
+        }
+        if (has(q,
+                "cach dat lich",
+                "huong dan dat lich",
+                "muon dat lich",
+                "dat lich nhu the nao",
+                "dat lich the nao",
+                "dat lich o dau",
+                "quy trinh dat lich",
+                "lam sao de dat lich")
+                || q.matches("(dat lich|dat lich kham|booking)")) {
+            return AiIntent.BOOKING_GUIDE;
+        }
+        if (has(q,
+                "medicare la gi",
+                "gioi thieu medicare",
+                "chuc nang medicare",
+                "he thong medicare",
+                "su dung medicare")) {
+            return AiIntent.SYSTEM_OVERVIEW;
+        }
+        if (q.length() < 3) {
+            return AiIntent.CLARIFICATION;
+        }
+        return AiIntent.MEDICAL_RAG;
+    }
+    private boolean has(String question, String... phrases) {
+        String padded = " " + question + " ";
+        for (String phrase : phrases) {
+            if (padded.contains(" " + phrase + " ")) {
+                return true;
+            }
+        }
+        return false;
+    }
+    private String normalize(String value) {
+        if (value == null) {
+            return "";
+        }
+        return Normalizer.normalize(
+                        value.toLowerCase(Locale.ROOT),
+                        Normalizer.Form.NFD
+                )
+                .replaceAll("\\p{M}+", "")
+                .replace('\u0111', 'd')
+                .replaceAll("[^a-z0-9\\s]", " ")
+                .replaceAll("\\s+", " ")
+                .trim();
+    }
+}

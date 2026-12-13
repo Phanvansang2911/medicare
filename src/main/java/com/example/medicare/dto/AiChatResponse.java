@@ -1,11 +1,21 @@
 package com.example.medicare.dto;
-
 import java.util.List;
-
 public record AiChatResponse(
         String answer,
         List<Source> sources,
-        boolean grounded
+        boolean grounded,
+        String answerType
 ) {
-    public record Source(String fileName, String source, Integer pageNumber) {}
+    public AiChatResponse(
+            String answer,
+            List<Source> sources,
+            boolean grounded
+    ) {
+        this(answer, sources, grounded, "MEDICAL_RAG");
+    }
+    public record Source(
+            String fileName,
+            String source,
+            Integer pageNumber
+    ) {}
 }

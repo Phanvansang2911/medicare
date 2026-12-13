@@ -1,0 +1,98 @@
+package com.example.medicare.service;
+import com.example.medicare.config.BookingProperties;
+import com.example.medicare.dto.AiChatResponse;
+import com.example.medicare.exception.BusinessException;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import java.util.List;
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
+class AiAssistantServiceTest {
+    private GeminiRagService rag;
+    private BookingProperties props;
+    private AiAssistantService assistant;
+    @BeforeEach
+    void setup() {
+        rag = mock(GeminiRagService.class);
+        props = mock(BookingProperties.class);
+        assistant = new AiAssistantService(
+                new AiIntentClassifier(),
+                new MediCareKnowledgeService(props),
+                rag
+        );
+    }
+    @Test
+    void greetingDoesNotCallGemini() {
+        AiChatResponse response = assistant.ask("Xin chào");
+        assertEquals("GREETING", response.answerType());
+        assertTrue(response.sources().isEmpty());
+        assertFalse(response.grounded());
+        verifyNoInteractions(rag);
+    }
+    @Test
+    void bookingGuideUsesActualConfiguration() {
+        when(props.getMinAdvanceHours()).thenReturn(7);
+        AiChatResponse response =
+                assistant.ask("Hướng dẫn đặt lịch");
+        assertEquals("SYSTEM_GUIDE", response.answerType());
+        assertTrue(response.answer().contains("7 giờ"));
+        verifyNoInteractions(rag);
+    }
+    @Test
+    void cancellationUsesActualConfiguration() {
+        when(props.getCancelMinHours()).thenReturn(9);
+        AiChatResponse response =
+                assistant.ask("Cách hủy lịch");
+        assertTrue(response.answer().contains("9 giờ"));
+        verifyNoInteractions(rag);
+    }
+    @Test
+    void medicalQuestionUsesRag() {
+        String question = "Tăng huyết áp là gì?";
+        AiChatResponse expected = new AiChatResponse(
+                "Medical answer",
+                List.of(),
+                false
+        );
+        when(rag.ask(question)).thenReturn(expected);
+        assertEquals(expected, assistant.ask(question));
+        verify(rag).ask(question);
+    }
+    @Test
+    void unavailableLiveDataIsNotInvented() {
+        AiChatResponse response =
+                assistant.ask("Tôi có lịch khám nào?");
+        assertEquals("CLARIFICATION", response.answerType());
+        verifyNoInteractions(rag);
+    }
+    @Test
+    void rejectsPersonalEmail() {
+        assertThrows(
+                BusinessException.class,
+                () -> assistant.ask("test@example.com")
+        );
+        verifyNoInteractions(rag);
+    }
+    @Test
+    void rejectsPhoneNumber() {
+        assertThrows(
+                BusinessException.class,
+                () -> assistant.ask("0901234567")
+        );
+        verifyNoInteractions(rag);
+    }
+    @Test
+    void rejectsBlankQuestion() {
+        assertThrows(
+                BusinessException.class,
+                () -> assistant.ask(" ")
+        );
+    }
+    @Test
+    void rejectsOversizedQuestion() {
+        assertThrows(
+                BusinessException.class,
+                () -> assistant.ask("a".repeat(1201))
+        );
+    }
+}

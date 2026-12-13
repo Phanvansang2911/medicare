@@ -1,0 +1,44 @@
+package com.example.medicare.service;
+import com.example.medicare.dto.AiChatResponse;
+import com.example.medicare.dto.AiIntent;
+import com.example.medicare.exception.BusinessException;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import java.util.regex.Pattern;
+@Service
+@RequiredArgsConstructor
+public class AiAssistantService {
+    private static final Pattern EMAIL = Pattern.compile(
+            "[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}"
+    );
+    private static final Pattern PHONE = Pattern.compile(
+            "(?<!\\d)(?:\\+?84|0)[\\s.-]?(?:\\d[\\s.-]?){8,10}(?!\\d)"
+    );
+    private final AiIntentClassifier classifier;
+    private final MediCareKnowledgeService knowledgeService;
+    private final GeminiRagService ragService;
+    public AiChatResponse ask(String rawQuestion) {
+        String question = rawQuestion == null
+                ? ""
+                : rawQuestion.trim();
+        if (question.isBlank() || question.length() > 1200) {
+            throw new BusinessException(
+                    HttpStatus.BAD_REQUEST,
+                    "Câu hỏi không hợp lệ."
+            );
+        }
+        if (EMAIL.matcher(question).find()
+                || PHONE.matcher(question).find()) {
+            throw new BusinessException(
+                    HttpStatus.BAD_REQUEST,
+                    "Không nhập email, số điện thoại hoặc dữ liệu định danh."
+            );
+        }
+        AiIntent intent = classifier.classify(question);
+        if (intent == AiIntent.MEDICAL_RAG) {
+            return ragService.ask(question);
+        }
+        return knowledgeService.answer(intent);
+    }
+}

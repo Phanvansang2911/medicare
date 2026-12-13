@@ -1,0 +1,16 @@
+package com.example.medicare.dto;
+public enum AiIntent {
+    GREETING,
+    THANKS,
+    ABOUT_ASSISTANT,
+    SYSTEM_OVERVIEW,
+    BOOKING_GUIDE,
+    BOOKING_RULES,
+    CANCEL_GUIDE,
+    RESCHEDULE_GUIDE,
+    APPOINTMENT_HISTORY,
+    APPOINTMENT_STATUS,
+    LIVE_DATA,
+    MEDICAL_RAG,
+    CLARIFICATION
+}
