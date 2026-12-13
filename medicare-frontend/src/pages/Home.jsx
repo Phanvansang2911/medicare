@@ -15,10 +15,16 @@ export default function Home() {
     const [searchKeyword, setSearchKeyword] = useState('');
     const [specialtiesList, setSpecialtiesList] = useState([]);
     const [selectedSpecialtyFilter, setSelectedSpecialtyFilter] = useState('');
-    const [symptomInput, setSymptomInput] = useState('');
-    const [symptomResult, setSymptomResult] = useState(null);
-    const [isAnalyzing, setIsAnalyzing] = useState(false);
     const [featuredDoctors, setFeaturedDoctors] = useState([]);
+    const [allDoctors, setAllDoctors] = useState(null);
+    const [patientSummary, setPatientSummary] = useState({
+        loading: true,
+        error: false,
+        upcoming: null,
+        pending: null,
+        completed: null,
+        next: null
+    });
 
     // --- STATE CHO DOCTOR DASHBOARD ---
     const [doctorData, setDoctorData] = useState({
@@ -33,7 +39,11 @@ export default function Home() {
         if (isPatient) {
             // Lấy danh sách bác sĩ tiêu biểu (code cũ)
             axiosClient.get('/doctors')
-                .then(res => setFeaturedDoctors(res.data.slice(0, 3)))
+                .then(res => {
+                    const doctors = res.data.filter(doc => doc.active !== false);
+                    setAllDoctors(doctors);
+                    setFeaturedDoctors(doctors.slice(0, 3));
+                })
                 .catch(err => console.error("Lỗi tải bác sĩ", err));
 
             // LẤY DANH SÁCH CHUYÊN KHOA CHO BỘ LỌC
@@ -72,6 +82,87 @@ export default function Home() {
     }, [isPatient, isDoctor]);
 
     // --- XỬ LÝ TÌM KIẾM & TRIỆU CHỨNG (PATIENT) ---
+    const patientId = user?.id ?? user?.email ?? null;
+    const signedInPatient = user?.role === 'PATIENT';
+    useEffect(() => {
+        if (!signedInPatient) return;
+        const controller = new AbortController();
+        const loadPatientSummary = async () => {
+            setPatientSummary({
+                loading: true,
+                error: false,
+                upcoming: null,
+                pending: null,
+                completed: null,
+                next: null
+            });
+            try {
+                const appointments = [];
+                let page = 0;
+                let totalPages = 1;
+                do {
+                    const { data } = await axiosClient.get(
+                        '/appointments/me',
+                        {
+                            params: { page, size: 50 },
+                            signal: controller.signal
+                        }
+                    );
+                    if (!Array.isArray(data.content)
+                        || !Number.isInteger(data.totalPages)) {
+                        throw new Error('Invalid appointment page');
+                    }
+                    appointments.push(...data.content);
+                    totalPages = data.totalPages;
+                    page += 1;
+                } while (
+                    page < totalPages
+                    && !controller.signal.aborted
+                );
+                if (controller.signal.aborted) return;
+                const uniqueAppointments = [
+                    ...new Map(
+                        appointments.map(item => [item.id, item])
+                    ).values()
+                ];
+                const dateOf = item => new Date(
+                    `${item.slotDate}T${item.startTime}`
+                ).getTime();
+                const now = Date.now();
+                const upcoming = uniqueAppointments
+                    .filter(item =>
+                        ['PENDING', 'CONFIRMED'].includes(item.status)
+                        && dateOf(item) >= now
+                    )
+                    .sort((a, b) => dateOf(a) - dateOf(b));
+                setPatientSummary({
+                    loading: false,
+                    error: false,
+                    upcoming: upcoming.length,
+                    pending: uniqueAppointments.filter(
+                        item => item.status === 'PENDING'
+                    ).length,
+                    completed: uniqueAppointments.filter(
+                        item => item.status === 'COMPLETED'
+                    ).length,
+                    next: upcoming[0] || null
+                });
+            } catch (error) {
+                if (controller.signal.aborted) return;
+                console.error('Cannot load patient summary', error);
+                setPatientSummary({
+                    loading: false,
+                    error: true,
+                    upcoming: null,
+                    pending: null,
+                    completed: null,
+                    next: null
+                });
+            }
+        };
+        loadPatientSummary();
+        return () => controller.abort();
+    }, [signedInPatient, patientId]);
     const handleSearch = (e) => {
         e.preventDefault();
         const params = new URLSearchParams();
@@ -86,29 +177,9 @@ export default function Home() {
         }
     };
 
-    const symptomDatabase = [
-        { keywords: ['sốt', 'ho', 'đau họng', 'sổ mũi', 'cảm cúm'], specialty: 'Nhi', advice: 'Nghỉ ngơi, uống nhiều nước ấm. Có thể dùng Paracetamol nếu sốt cao. Hãy đeo khẩu trang và đến khám bác sĩ.' },
-        { keywords: ['đau bụng', 'tiêu chảy', 'buồn nôn', 'nôn', 'dạ dày'], specialty: 'Nội tổng quát', advice: 'Uống dung dịch Oresol bù nước, ăn thức ăn lỏng. Tránh đồ dầu mỡ. Nếu đau dữ dội, hãy đến cấp cứu.' },
-        { keywords: ['ngứa', 'mẩn đỏ', 'dị ứng', 'mụn', 'phát ban'], specialty: 'Da liễu', advice: 'Tránh gãi. Tắm nước mát, mặc đồ rộng. Nếu khó thở hoặc sưng môi, cần gọi cấp cứu khẩn cấp.' },
-        { keywords: ['đau đầu', 'chóng mặt', 'mất ngủ', 'căng thẳng'], specialty: 'Nội tổng quát', advice: 'Thư giãn không gian yên tĩnh. Xoa bóp thái dương. Nếu đau kéo dài kèm nhìn mờ, nên đi khám sớm.' }
-    ];
 
-    const handleSymptomCheck = () => {
-        if (!symptomInput.trim()) return;
-        setIsAnalyzing(true);
-        setSymptomResult(null);
 
-        setTimeout(() => {
-            const inputLower = symptomInput.toLowerCase();
-            let matched = symptomDatabase.find(item => item.keywords.some(k => inputLower.includes(k)));
 
-            if (!matched) {
-                matched = { specialty: 'Nội tổng quát', advice: 'Triệu chứng khá chung chung. Để an toàn, bạn nên đặt lịch khám với bác sĩ Nội tổng quát để được thăm khám cụ thể.' };
-            }
-            setSymptomResult(matched);
-            setIsAnalyzing(false);
-        }, 800);
-    };
 
     // ================= GIAO DIỆN BÁC SĨ (DASHBOARD) =================
     if (isDoctor) {
@@ -320,208 +391,466 @@ export default function Home() {
         );
     }
 
-    // ================= GIAO DIỆN BỆNH NHÂN (GIỮ NGUYÊN NHƯ CŨ) =================
-    return (
-        <div className="min-h-[calc(100vh-64px)] overflow-x-clip bg-[#0B1120] text-white">
-            <div className="relative pt-16 pb-20">
-                <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[1000px] h-[500px] bg-blue-500/20 blur-[120px] rounded-full pointer-events-none"></div>
+    // ================= PATIENT OVERVIEW =================
+    const bookingPath = user ? '/patient' : '/login';
+    const assistantPath = user ? '/ai-assistant' : '/login';
+    const specialtyVisual = (name) => {
+        const normalized = (name || '')
+            .toLowerCase()
+            .normalize('NFD')
+            .replace(/[\u0300-\u036f]/g, '')
+            .replace(/đ/g, 'd');
+        if (normalized.includes('nhi')) {
+            return {
+                color: 'text-teal-600 bg-teal-50',
+                path: 'M9 12h.01M15 12h.01M10 16c1.3 1 2.7 1 4 0M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16ZM12 4c3 0 3 4 0 4'
+            };
+        }
+        if (normalized.includes('da lieu')) {
+            return {
+                color: 'text-violet-600 bg-violet-50',
+                path: 'M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11ZM12 8v7M8.5 11.5h7'
+            };
+        }
+        if (normalized.includes('tai mui hong')) {
+            return {
+                color: 'text-amber-600 bg-amber-50',
+                path: 'M6 9a6 6 0 1 1 12 0c0 5-5 6-5 10a3 3 0 0 1-6 0M9 9a3 3 0 0 1 6 0c0 2-3 3-3 5'
+            };
+        }
+        return {
+            color: 'text-blue-600 bg-blue-50',
+            path: 'M5 3v7a5 5 0 0 0 10 0V3M3 3h4M13 3h4M10 15v2a5 5 0 0 0 10 0v-3M20 14a2 2 0 1 0 0-4 2 2 0 0 0 0 4'
+        };
+    };
+    const steps = [
+        {
+            number: '01',
+            title: 'Chọn bác sĩ',
+            description: 'Tìm kiếm bác sĩ theo tên hoặc chuyên khoa phù hợp.'
+        },
+        {
+            number: '02',
+            title: 'Đặt lịch hẹn',
+            description: 'Lựa chọn khung giờ còn trống và gửi yêu cầu đặt lịch.'
+        },
+        {
+            number: '03',
+            title: 'Đến phòng khám',
+            description: 'Theo dõi trạng thái lịch hẹn và đến khám đúng giờ.'
+        }
+    ];
 
-                <div className="max-w-6xl mx-auto px-4 relative z-10 text-center">
-                    <div className="inline-flex items-center px-4 py-1.5 rounded-full bg-blue-500/10 border border-blue-500/20 text-blue-400 text-sm font-semibold mb-6">
-                        <span className="w-2.5 h-2.5 rounded-full bg-blue-500 mr-2 animate-pulse"></span>
-                        Hệ thống Y tế Thông minh
-                    </div>
-
-                    <h1 className="text-5xl md:text-7xl font-extrabold leading-tight mb-6 tracking-tight">
-                        Chăm sóc sức khỏe <br />
-                        <span className="text-transparent bg-clip-text bg-gradient-to-r from-blue-400 via-cyan-400 to-cyan-300">
-              chủ động & dễ dàng
-            </span>
-                    </h1>
-
-                    <p className="text-xl text-gray-400 mb-10 max-w-3xl mx-auto">
-                        Mô tả triệu chứng để nhận lời khuyên sơ cứu và tìm bác sĩ phù hợp nhất.
+    if (user?.role === 'RECEPTIONIST') {
+        return (
+            <div className="min-h-[70vh] bg-slate-50 px-6 py-20">
+                <div className="mx-auto max-w-3xl rounded-3xl border border-slate-200 bg-white p-8 md:p-12">
+                    <p className="text-sm font-bold text-blue-600">
+                        MEDICARE WORKSPACE
                     </p>
-
-                    <div className="bg-white/5 backdrop-blur-2xl border border-white/10 p-6 md:p-8 rounded-[2rem] shadow-2xl mb-12 text-left max-w-4xl mx-auto">
-                        <div className="flex flex-col md:flex-row gap-4">
-                            <div className="relative flex-grow">
-                                <svg className="w-6 h-6 text-gray-400 absolute left-5 top-1/2 transform -translate-y-1/2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z"></path></svg>
-                                <input
-                                    type="text"
-                                    placeholder="Nhập triệu chứng (VD: Tôi bị sốt, ho, đau họng...)"
-                                    className="w-full bg-white text-gray-900 border-none rounded-2xl pl-14 pr-4 py-4 text-lg font-medium outline-none focus:ring-4 focus:ring-blue-500/50 transition-all shadow-inner"
-                                    value={symptomInput}
-                                    onChange={(e) => setSymptomInput(e.target.value)}
-                                    onKeyDown={(e) => e.key === 'Enter' && handleSymptomCheck()}
-                                />
-                            </div>
-                            <button
-                                onClick={handleSymptomCheck}
-                                disabled={isAnalyzing}
-                                className="bg-blue-600 text-white px-8 py-4 rounded-2xl font-bold text-lg hover:bg-blue-500 shadow-lg transition-all min-w-[180px] disabled:bg-blue-400 flex items-center justify-center"
-                            >
-                                {isAnalyzing ? 'Đang phân tích...' : 'Phân tích ngay'}
-                            </button>
-                        </div>
-
-                        {symptomResult && (
-                            <div className="mt-6 bg-blue-900/40 border border-blue-500/30 rounded-2xl p-6 animate-fade-in-up">
-                                <h3 className="text-2xl font-bold text-white mb-3">Gợi ý: <span className="text-cyan-400">Khoa {symptomResult.specialty}</span></h3>
-                                <p className="text-blue-100 leading-relaxed mb-5"><strong className="text-white">Sơ cứu tại nhà:</strong> {symptomResult.advice}</p>
-                                <button
-                                    onClick={() => navigate(`/patient?specialty=${encodeURIComponent(symptomResult.specialty)}`)}
-                                    className="bg-white text-blue-900 px-6 py-3 rounded-xl font-bold hover:bg-gray-100 transition-colors shadow-md flex items-center"
-                                >
-                                    Đặt lịch khám ngay
-                                    <svg className="w-5 h-5 ml-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M14 5l7 7m0 0l-7 7m7-7H3"></path></svg>
-                                </button>
-                            </div>
-                        )}
-                    </div>
-
-                    <div className="flex flex-col md:flex-row items-center gap-4 w-full max-w-4xl mx-auto border-t border-white/10 pt-8">
-                        <form onSubmit={handleSearch} className="mc-doctor-search flex-grow w-full h-14 relative flex items-center bg-white/5 border border-white/20 rounded-full pl-2 pr-2 focus-within:bg-white/10 focus-within:border-cyan-400 transition-all shadow-lg">
-
-                            {/* Dropdown chọn chuyên khoa (Đã custom lại) */}
-                            <div className="mc-specialty-picker relative flex items-center h-full">
-                                <details
-                                    className="mc-specialty-dropdown"
-                                    onBlur={(event) => {
-                                        if (!event.currentTarget.contains(event.relatedTarget)) {
-                                            event.currentTarget.open = false;
-                                        }
-                                    }}
-                                >
-                                    <summary className="mc-specialty-dropdown__trigger" aria-label="Chọn chuyên khoa">
-                                        <span className="mc-specialty-dropdown__label">
-                                            {specialtiesList.find((specialty) => String(specialty.id) === String(selectedSpecialtyFilter))?.name || 'Tất cả khoa'}
-                                        </span>
-                                        <svg className="mc-specialty-dropdown__arrow" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                                            <path d="m6 9 6 6 6-6" />
-                                        </svg>
-                                    </summary>
-                                    <div className="mc-specialty-dropdown__menu" role="group" aria-label="Danh sách chuyên khoa">
-                                        <button
-                                            type="button"
-                                            className={`mc-specialty-dropdown__option ${!selectedSpecialtyFilter ? 'is-selected' : ''}`}
-                                            aria-pressed={!selectedSpecialtyFilter}
-                                            onClick={(event) => {
-                                                setSelectedSpecialtyFilter('');
-                                                event.currentTarget.closest('details').open = false;
-                                            }}
-                                        >
-                                            <span>Tất cả khoa</span>
-                                            {!selectedSpecialtyFilter && <span className="mc-specialty-dropdown__check" aria-hidden="true">✓</span>}
-                                        </button>
-                                        {specialtiesList.map((specialty) => (
-                                            <button
-                                                type="button"
-                                                key={specialty.id}
-                                                className={`mc-specialty-dropdown__option ${String(selectedSpecialtyFilter) === String(specialty.id) ? 'is-selected' : ''}`}
-                                                aria-pressed={String(selectedSpecialtyFilter) === String(specialty.id)}
-                                                onClick={(event) => {
-                                                    setSelectedSpecialtyFilter(String(specialty.id));
-                                                    event.currentTarget.closest('details').open = false;
-                                                }}
-                                            >
-                                                <span>{specialty.name}</span>
-                                                {String(selectedSpecialtyFilter) === String(specialty.id) && <span className="mc-specialty-dropdown__check" aria-hidden="true">✓</span>}
-                                            </button>
-                                        ))}
-                                    </div>
-                                </details>
-                            </div>
-{/* Vạch ngăn cách */}
-                            <div className="w-px h-6 bg-white/20 mx-2"></div>
-
-                            {/* Icon kính lúp */}
-                            <svg className="w-5 h-5 text-gray-400 ml-1 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
-
-                            {/* Ô nhập tên bác sĩ */}
-                            <input
-                                type="text"
-                                placeholder="Tên bác sĩ..."
-                                className="w-full h-full py-0 px-3 bg-transparent outline-none text-white placeholder-gray-400 text-lg"
-                                value={searchKeyword}
-                                onChange={(e) => setSearchKeyword(e.target.value)}
-                            />
-
-                            {/* Nút Tìm kiếm */}
-                            <button type="submit" className="bg-blue-600 text-white px-7 h-10 rounded-full font-bold hover:bg-blue-500 transition-colors shadow-md text-base whitespace-nowrap flex-shrink-0">
-                                Tìm kiếm
-                            </button>
-                        </form>
-
-                        {user && (
-                            <Link to="/patient" className="w-full md:w-auto h-14 whitespace-nowrap bg-cyan-500 text-white px-8 rounded-full font-bold shadow-[0_0_20px_rgba(6,182,212,0.4)] hover:bg-cyan-400 hover:shadow-[0_0_30px_rgba(6,182,212,0.6)] transition-all text-lg flex items-center justify-center flex-shrink-0">
-                                Đặt lịch khám mới
-                                <svg className="w-5 h-5 ml-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6"></path></svg>
-                            </Link>
-                        )}
-                    </div>
+                    <h1 className="mt-4 text-3xl font-bold text-slate-900">
+                        Chào mừng, {user.fullName}
+                    </h1>
+                    <p className="mt-3 text-slate-500">
+                        Truy cập khu vực tiếp nhận để quản lý lịch hẹn.
+                    </p>
+                    <Link
+                        to="/reception"
+                        className="mt-8 inline-flex rounded-xl bg-blue-600 px-6 py-3 font-semibold text-white"
+                    >
+                        Vào trang tiếp nhận
+                    </Link>
                 </div>
             </div>
-
-            <div className="bg-[#0F172A] py-20 border-t border-white/5">
-                <div className="max-w-7xl mx-auto px-4">
-                    <div className="text-center mb-16">
-                        <h2 className="text-4xl font-bold mb-4">Quy trình khám bệnh trực tuyến</h2>
-                        <p className="text-xl text-gray-400">Chỉ với 3 bước đơn giản, bạn đã có mặt trong danh sách khám của bác sĩ.</p>
-                    </div>
-
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-12 text-center relative">
-                        <div className="hidden md:block absolute top-14 left-1/6 right-1/6 h-1 bg-gradient-to-r from-blue-500/20 via-cyan-500/50 to-green-500/20"></div>
-
-                        <div className="relative z-10">
-                            <div className="w-28 h-28 mx-auto bg-[#1E293B] border-4 border-blue-500 rounded-full flex items-center justify-center text-4xl font-bold text-blue-400 mb-6 shadow-[0_0_40px_rgba(59,130,246,0.5)]">1</div>
-                            <h3 className="text-2xl font-bold mb-3">Chọn Bác sĩ</h3>
-                            <p className="text-gray-400">Tìm kiếm bác sĩ theo chuyên khoa hoặc để hệ thống gợi ý dựa trên triệu chứng.</p>
-                        </div>
-
-                        <div className="relative z-10">
-                            <div className="w-28 h-28 mx-auto bg-[#1E293B] border-4 border-cyan-500 rounded-full flex items-center justify-center text-4xl font-bold text-cyan-400 mb-6 shadow-[0_0_40px_rgba(6,182,212,0.5)]">2</div>
-                            <h3 className="text-2xl font-bold mb-3">Đặt Lịch Hẹn</h3>
-                            <p className="text-gray-400">Chọn khung giờ còn trống phù hợp với bạn và xác nhận đặt lịch trực tuyến.</p>
-                        </div>
-
-                        <div className="relative z-10">
-                            <div className="w-28 h-28 mx-auto bg-[#1E293B] border-4 border-green-500 rounded-full flex items-center justify-center text-4xl font-bold text-green-400 mb-6 shadow-[0_0_40px_rgba(34,197,94,0.5)]">3</div>
-                            <h3 className="text-2xl font-bold mb-3">Đến Khám</h3>
-                            <p className="text-gray-400">Đến phòng khám đúng giờ, check-in và nhận kết quả khám bệnh ngay trên hệ thống.</p>
-                        </div>
-                    </div>
+        );
+    }
+    return (
+        <div className="min-h-screen bg-[#F5F8FC] text-slate-900">
+            {/* HERO */}
+            <section className="relative bg-[#101F3A] text-white">
+                <div className="pointer-events-none absolute inset-0 overflow-hidden">
+                    <div className="absolute -right-32 -top-32 h-[500px] w-[500px] rounded-full bg-blue-500/15 blur-[100px]" />
+                    <div className="absolute bottom-0 left-0 h-64 w-64 rounded-full bg-cyan-400/10 blur-[100px]" />
                 </div>
-            </div>
-
-            <div className="py-24 bg-[#0B1120]">
-                <div className="max-w-7xl mx-auto px-4">
-                    <div className="flex justify-between items-end mb-12">
+                <div className="relative mx-auto max-w-7xl px-5 pb-8 pt-8 sm:px-8 lg:pb-10 lg:pt-12">
+                    <div className="grid items-center gap-10 lg:grid-cols-2">
                         <div>
-                            <h2 className="text-4xl font-bold mb-3">Bác sĩ tiêu biểu</h2>
-                            <p className="text-gray-400 text-lg">Đội ngũ y bác sĩ giàu kinh nghiệm, tận tâm với nghề.</p>
-                        </div>
-                    </div>
-
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-                        {featuredDoctors.length > 0 ? featuredDoctors.map(doc => (
-                            <div key={doc.id} className="bg-white/5 border border-white/10 rounded-3xl p-8 flex flex-col items-center text-center hover:bg-white/10 hover:-translate-y-2 transition-all duration-300 group cursor-pointer shadow-xl">
-                                <div className="w-28 h-28 rounded-full bg-gradient-to-br from-blue-500 to-cyan-400 text-white flex items-center justify-center text-5xl font-bold shadow-[0_0_20px_rgba(59,130,246,0.3)] mb-6 group-hover:scale-110 transition-transform">
-                                    {doc.fullName.charAt(0)}
-                                </div>
-                                <h3 className="text-2xl font-bold text-white mb-2">{doc.fullName}</h3>
-                                <p className="text-cyan-400 font-semibold text-lg mb-4">{doc.specialtyName}</p>
-                                <span className="bg-white/10 text-gray-300 px-4 py-1.5 rounded-full text-sm mb-8">{doc.degree || 'Bác sĩ'}</span>
-                                <Link to={`/patient?doctorId=${doc.id}&specialtyId=${doc.specialtyId}`} className="w-full py-3 bg-blue-600/20 text-blue-400 font-bold text-lg rounded-xl hover:bg-blue-600 hover:text-white transition-colors">
-                                    Đặt lịch hẹn
+                            <div className="inline-flex items-center gap-2 rounded-full border border-cyan-300/20 bg-cyan-300/10 px-4 py-2 text-xs font-semibold tracking-wide text-cyan-200">
+                                <span className="h-2 w-2 rounded-full bg-cyan-300" />
+                                HỆ THỐNG Y TẾ THÔNG MINH
+                            </div>
+                            <h1 className="mt-4 text-3xl font-bold leading-tight tracking-tight sm:text-4xl lg:text-5xl">
+                                Chăm sóc sức khỏe
+                                <span className="mt-2 block text-cyan-300">
+                                    chủ động hơn.
+                                </span>
+                            </h1>
+                            <p className="mt-4 max-w-xl text-base leading-relaxed text-slate-300 sm:text-lg">
+                                Kết nối với đội ngũ bác sĩ, đặt lịch khám
+                                trực tuyến và quản lý lịch hẹn thuận tiện
+                                trên nền tảng MediCare.
+                            </p>
+                            <div className="mt-6 flex flex-col gap-3 sm:flex-row">
+                                <Link
+                                    to={bookingPath}
+                                    className="inline-flex min-h-12 items-center justify-center gap-3 rounded-xl bg-blue-600 px-6 py-3 font-bold text-white transition-colors hover:bg-blue-500"
+                                >
+                                    <svg className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24" aria-hidden="true">
+                                        <rect x="3" y="5" width="18" height="16" rx="2" />
+                                        <path d="M16 3v4M8 3v4M3 10h18M12 13v5M9.5 15.5h5" />
+                                    </svg>
+                                    Đặt lịch khám
+                                </Link>
+                                <Link
+                                    to={assistantPath}
+                                    className="inline-flex min-h-12 items-center justify-center gap-3 rounded-xl border border-white/25 bg-white/5 px-6 py-3 font-semibold text-white transition-colors hover:bg-white/10"
+                                >
+                                    <svg className="h-5 w-5 text-cyan-300" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24" aria-hidden="true">
+                                        <path d="m12 3 2.5 6.5L21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5L12 3Z" />
+                                    </svg>
+                                    Trợ lý AI MediCare
                                 </Link>
                             </div>
-                        )) : (
-                            <p className="text-gray-500 col-span-3 text-center text-lg">Đang tải danh sách bác sĩ...</p>
-                        )}
+                        </div>
+                        <div className="rounded-3xl border border-white/10 bg-white/5 p-5 shadow-xl backdrop-blur-sm sm:p-7">
+                            <div className="mb-6 flex items-center gap-4">
+                                <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-cyan-400/15 text-cyan-300">
+                                    <svg className="h-8 w-8" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24" aria-hidden="true">
+                                        <path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8Z" />
+                                        <path d="M3 12h5l2-4 4 8 2-4h5" />
+                                    </svg>
+                                </div>
+                                <div>
+                                    <h2 className="text-xl font-bold">
+                                        {isPatient && user ? `Xin chào, ${user.fullName}` : 'MediCare Care'}
+                                    </h2>
+                                    <p className="mt-1 text-sm text-slate-300">
+                                        Sức khỏe của bạn, sự quan tâm của chúng tôi.
+                                    </p>
+                                </div>
+                            </div>
+                                                        {signedInPatient ? (
+                                <>
+                                    <div className="grid grid-cols-3 gap-3">
+                                        {[
+                                            {
+                                                title: 'Sắp tới',
+                                                value: patientSummary.upcoming,
+                                                color: 'text-cyan-300'
+                                            },
+                                            {
+                                                title: 'Chờ xác nhận',
+                                                value: patientSummary.pending,
+                                                color: 'text-amber-300'
+                                            },
+                                            {
+                                                title: 'Đã khám',
+                                                value: patientSummary.completed,
+                                                color: 'text-emerald-300'
+                                            }
+                                        ].map(stat => (
+                                            <div
+                                                key={stat.title}
+                                                className="rounded-xl border border-white/10 bg-white/5 p-3 sm:p-4"
+                                            >
+                                                <p className={`text-2xl font-bold sm:text-3xl ${stat.color}`}>
+                                                    {patientSummary.loading
+                                                        ? '...'
+                                                        : stat.value ?? '—'}
+                                                </p>
+                                                <p className="mt-2 text-xs leading-snug text-slate-300">
+                                                    {stat.title}
+                                                </p>
+                                            </div>
+                                        ))}
+                                    </div>
+                                    <div className="mt-4 rounded-xl border border-white/10 bg-white/5 p-4">
+                                        <p className="text-xs font-semibold uppercase tracking-wide text-blue-200">
+                                            Lịch khám tiếp theo
+                                        </p>
+                                        {patientSummary.loading ? (
+                                            <p className="mt-2 text-sm text-slate-300">
+                                                Đang tải lịch khám...
+                                            </p>
+                                        ) : patientSummary.error ? (
+                                            <p className="mt-2 text-sm text-amber-200">
+                                                Chưa thể tải thông tin lịch khám.
+                                            </p>
+                                        ) : patientSummary.next ? (
+                                            <>
+                                                <p className="mt-2 font-bold text-white">
+                                                    {patientSummary.next.doctorName}
+                                                </p>
+                                                <p className="mt-1 text-sm text-slate-300">
+                                                    {patientSummary.next.specialtyName}
+                                                </p>
+                                                <p className="mt-3 text-sm font-medium text-cyan-200">
+                                                    {patientSummary.next.startTime?.slice(0, 5)}
+                                                    {' • '}
+                                                    {patientSummary.next.slotDate?.split('-').reverse().join('/')}
+                                                </p>
+                                            </>
+                                        ) : (
+                                            <p className="mt-2 text-sm text-slate-300">
+                                                Bạn chưa có lịch khám sắp tới.
+                                            </p>
+                                        )}
+                                    </div>
+                                    <Link
+                                        to="/patient/history"
+                                        className="mt-5 inline-flex text-sm font-semibold text-blue-200 hover:text-white"
+                                    >
+                                        Xem toàn bộ lịch khám &rarr;
+                                    </Link>
+                                </>
+                            ) : (
+                                <div className="rounded-xl border border-white/10 bg-white/5 p-5">
+                                    <h3 className="font-bold text-white">
+                                        Quản lý lịch khám của bạn
+                                    </h3>
+                                    <p className="mt-2 text-sm leading-relaxed text-slate-300">
+                                        Đăng nhập để đặt lịch, theo dõi lịch hẹn
+                                        và sử dụng trợ lý AI MediCare.
+                                    </p>
+                                    <Link
+                                        to="/login"
+                                        className="mt-4 inline-flex rounded-lg bg-blue-600 px-5 py-2 text-sm font-semibold text-white"
+                                    >
+                                        Đăng nhập
+                                    </Link>
+                                </div>
+                            )}
+                        </div>
                     </div>
+                    {/* DOCTOR SEARCH */}
+                    <form
+                        onSubmit={handleSearch}
+                        className="mt-7 grid gap-4 rounded-2xl bg-white p-4 text-slate-900 shadow-xl md:grid-cols-[1fr_1.5fr_auto] md:items-end"
+                    >
+                        <div>
+                            <label htmlFor="home-specialty" className="mb-2 block text-sm font-semibold text-slate-600">
+                                Chuyên khoa
+                            </label>
+                            <select
+                                id="home-specialty"
+                                value={selectedSpecialtyFilter}
+                                onChange={(event) => setSelectedSpecialtyFilter(event.target.value)}
+                                className="h-12 w-full rounded-xl border border-slate-200 bg-slate-50 px-4 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                            >
+                                <option value="">Tất cả khoa</option>
+                                {specialtiesList.map((specialty) => (
+                                    <option key={specialty.id} value={specialty.id}>
+                                        {specialty.name}
+                                    </option>
+                                ))}
+                            </select>
+                        </div>
+                        <div>
+                            <label htmlFor="home-doctor-search" className="mb-2 block text-sm font-semibold text-slate-600">
+                                Tìm kiếm bác sĩ
+                            </label>
+                            <input
+                                id="home-doctor-search"
+                                type="text"
+                                placeholder="Nhập tên bác sĩ..."
+                                value={searchKeyword}
+                                onChange={(event) => setSearchKeyword(event.target.value)}
+                                className="h-12 w-full rounded-xl border border-slate-200 bg-slate-50 px-4 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                            />
+                        </div>
+                        <button
+                            type="submit"
+                            className="inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-blue-600 px-8 font-semibold text-white transition-colors hover:bg-blue-700"
+                        >
+                            <svg className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24" aria-hidden="true">
+                                <circle cx="11" cy="11" r="7" />
+                                <path d="m20 20-4-4" />
+                            </svg>
+                            Tìm kiếm
+                        </button>
+                    </form>
                 </div>
-            </div>
+            </section>
+            {/* SPECIALTIES */}
+            <section className="mx-auto max-w-7xl px-5 py-8 sm:px-8 lg:py-10">
+                <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
+                    <div>
+                        <p className="text-xs font-bold uppercase tracking-widest text-blue-600">
+                            Dịch vụ khám bệnh
+                        </p>
+                        <h2 className="mt-2 text-3xl font-bold tracking-tight">
+                            Khám theo chuyên khoa
+                        </h2>
+                        <p className="mt-3 text-slate-500">
+                            Lựa chọn chuyên khoa phù hợp với nhu cầu của bạn.
+                        </p>
+                    </div>
+                    <Link
+                        to={bookingPath}
+                        className="text-sm font-semibold text-blue-600 hover:underline"
+                    >
+                        Xem tất cả chuyên khoa &rarr;
+                    </Link>
+                </div>
+                {specialtiesList.length > 0 ? (
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                        {specialtiesList.map((specialty) => (
+                            <Link
+                                key={specialty.id}
+                                to={`/patient?specialtyId=${encodeURIComponent(specialty.id)}`}
+                                className="group flex h-full flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition-all hover:-translate-y-1 hover:border-blue-200 hover:shadow-md"
+                            >
+                                <div className="mb-4 flex items-center justify-between gap-2">
+                                    <div className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-xl ${specialtyVisual(specialty.name).color}`}>
+                                        <svg className="h-7 w-7" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24" aria-hidden="true">
+                                            <path d={specialtyVisual(specialty.name).path} />
+                                        </svg>
+                                    </div>
+                                    {allDoctors !== null && (
+                                        <span className="text-xs font-medium text-slate-500">
+                                            {allDoctors.filter(
+                                                doc => String(doc.specialtyId) === String(specialty.id)
+                                            ).length} bác sĩ
+                                        </span>
+                                    )}
+                                </div>
+                                <h3 className="text-lg font-bold text-slate-900">
+                                    {specialty.name}
+                                </h3>
+                                <p className="mb-4 mt-2 text-sm leading-relaxed text-slate-500">
+                                    {specialty.description || 'Tra cứu bác sĩ và lịch khám.'}
+                                </p>
+                                <p className="mt-auto border-t border-slate-100 pt-4 text-sm font-semibold text-blue-600">
+                                    Xem bác sĩ &rarr;
+                                </p>
+                            </Link>
+                        ))}
+                    </div>
+                ) : (
+                    <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
+                        Danh sách chuyên khoa chưa có dữ liệu hiển thị.
+                    </div>
+                )}
+            </section>
+            {/* DOCTORS */}
+            <section className="border-y border-slate-200 bg-white">
+                <div className="mx-auto max-w-7xl px-5 py-8 sm:px-8 lg:py-10">
+                    <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
+                        <div>
+                            <p className="text-xs font-bold uppercase tracking-widest text-blue-600">
+                                Đội ngũ y tế
+                            </p>
+                            <h2 className="mt-2 text-3xl font-bold tracking-tight">
+                                Bác sĩ tại MediCare
+                            </h2>
+                            <p className="mt-3 text-slate-500">
+                                Tìm hiểu thông tin và lựa chọn bác sĩ.
+                            </p>
+                        </div>
+                        <Link
+                            to={bookingPath}
+                            className="text-sm font-semibold text-blue-600 hover:underline"
+                        >
+                            Xem tất cả bác sĩ &rarr;
+                        </Link>
+                    </div>
+                    {featuredDoctors.length > 0 ? (
+                        <div className="grid gap-5 md:grid-cols-3">
+                            {featuredDoctors.map((doc) => (
+                                <article
+                                    key={doc.id}
+                                    className="group flex flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition-all hover:border-blue-200 hover:shadow-lg"
+                                >
+                                    <div className="flex flex-1 items-start gap-4 pb-5">
+                                        <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-blue-100 to-cyan-50 text-xl font-bold text-blue-700">
+                                            {doc.fullName?.trim().split(/\s+/).pop()?.slice(0, 2).toUpperCase() || 'BS'}
+                                        </div>
+                                        <div className="min-w-0 flex-1">
+                                            <p className="text-xs font-semibold uppercase tracking-wide text-blue-600">
+                                                {doc.specialtyName}
+                                            </p>
+                                            <h3 className="mt-2 break-words text-lg font-bold leading-snug text-slate-900">
+                                                {doc.fullName}
+                                            </h3>
+                                            <p className="mt-1 text-sm text-slate-500">
+                                                {doc.degree || 'Bác sĩ'}
+                                            </p>
+                                        </div>
+                                    </div><Link
+                                        to={`/patient?doctorId=${encodeURIComponent(doc.id)}&specialtyId=${encodeURIComponent(doc.specialtyId)}`}
+                                        className="mt-auto rounded-xl bg-blue-600 px-4 py-3 text-center text-sm font-semibold text-white transition-colors hover:bg-blue-700"
+                                    >
+                                        Đặt lịch khám
+                                    </Link>
+                                </article>
+                            ))}
+                        </div>
+                    ) : (
+                        <div className="rounded-2xl border border-slate-200 bg-slate-50 p-8 text-center text-sm text-slate-500">
+                            Danh sách bác sĩ chưa có dữ liệu hiển thị.
+                        </div>
+                    )}
+                </div>
+            </section>
+            {/* BOOKING PROCESS */}
+            <section className="mx-auto max-w-7xl px-5 py-8 sm:px-8 lg:py-10">
+                <div className="mb-10 text-center">
+                    <p className="text-xs font-bold uppercase tracking-widest text-blue-600">
+                        Quy trình đơn giản
+                    </p>
+                    <h2 className="mt-3 text-3xl font-bold tracking-tight">
+                        Đặt lịch khám chỉ với 3 bước
+                    </h2>
+                    <p className="mt-3 text-slate-500">
+                        Chủ động lựa chọn thời gian và theo dõi lịch hẹn.
+                    </p>
+                </div>
+                <div className="relative grid gap-6 md:grid-cols-3">
+        <div aria-hidden="true" className="pointer-events-none absolute left-[16.7%] right-[16.7%] top-6 hidden border-t-2 border-dashed border-blue-200 md:block" />
+                    {steps.map((step) => (
+                        <article
+                            key={step.number}
+                            className="relative px-4 pb-3 text-center"
+                        >
+                            <div className="relative z-10 mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full border-4 border-[#F5F8FC] bg-blue-600 font-bold text-white">
+                                {step.number}
+                            </div>
+                            <h3 className="text-xl font-bold">
+                                {step.title}
+                            </h3>
+                            <p className="mt-3 text-sm leading-relaxed text-slate-500">
+                                {step.description}
+                            </p>
+                        </article>
+                    ))}
+                </div>
+            </section>
+            {/* AI CALL TO ACTION */}
+            <section className="mx-auto max-w-7xl px-5 pb-10 sm:px-8">
+                <div className="flex flex-col items-start justify-between gap-6 rounded-2xl border border-blue-200 bg-gradient-to-r from-blue-50 to-cyan-50 p-6 text-slate-900 md:flex-row md:items-center md:p-8">
+                    <div className="max-w-2xl">
+                        <p className="text-xs font-bold uppercase tracking-widest text-blue-600">
+                            MEDICARE AI ASSISTANT
+                        </p>
+                        <h2 className="mt-3 text-2xl font-bold md:text-3xl">
+                            Bạn cần hỗ trợ thêm?
+                        </h2>
+                        <p className="mt-3 text-sm leading-relaxed text-slate-600 md:text-base">
+                            Tra cứu chuyên khoa, bác sĩ, lịch khám và hướng dẫn
+                            sử dụng hệ thống với trợ lý AI MediCare.
+                        </p>
+                        <p className="mt-3 text-xs text-slate-500">
+                            Trợ lý AI không thay thế việc thăm khám của bác sĩ.
+                        </p>
+                    </div>
+                    <Link
+                        to={assistantPath}
+                        className="inline-flex shrink-0 items-center justify-center rounded-xl bg-blue-600 px-6 py-3 font-bold text-white transition-colors hover:bg-blue-700"
+                    >
+                        Mở trợ lý AI &rarr;
+                    </Link>
+                </div>
+            </section>
         </div>
     );
 }
