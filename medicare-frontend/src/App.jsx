@@ -1,47 +1,71 @@
+import { lazy, Suspense } from 'react';
 import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
 import Navbar from './components/Navbar';
 import ClinicFooter from './components/ClinicFooter';
 import Login from './pages/Login';
 import Register from './pages/Register';
 import Home from './pages/Home';
-import PatientBooking from './pages/PatientBooking';
-import Profile from './pages/Profile';
-import DoctorDashboard from './pages/DoctorDashboard';
-import PatientHistory from './pages/PatientHistory';
-import DoctorSchedule from './pages/DoctorSchedule';
-import AdminDashboard from './pages/AdminDashboard';
-import ReceptionDashboard from './pages/ReceptionDashboard';
-import DoctorQueueDashboard from './pages/DoctorQueueDashboard';
 import RoleGate from './components/RoleGate';
-import AiAssistant from './pages/AiAssistant';
-
+const PatientBooking = lazy(() => import('./pages/PatientBooking'));
+const Profile = lazy(() => import('./pages/Profile'));
+const DoctorDashboard = lazy(() => import('./pages/DoctorDashboard'));
+const PatientHistory = lazy(() => import('./pages/PatientHistory'));
+const DoctorSchedule = lazy(() => import('./pages/DoctorSchedule'));
+const AdminDashboard = lazy(() => import('./pages/AdminDashboard'));
+const ReceptionDashboard = lazy(() => import('./pages/ReceptionDashboard'));
+const DoctorQueueDashboard = lazy(() => import('./pages/DoctorQueueDashboard'));
+const AiAssistant = lazy(() => import('./pages/AiAssistant'));
 function App() {
   return (
-      <Router>
-        <div className="min-h-screen bg-gray-50 font-sans flex flex-col">
-          <Navbar />
-
-          {/* Thay thế div container cũ bằng thẻ main */}
-          <main className="flex-grow medicare-main">
+    <Router>
+      <div className="min-h-screen bg-gray-50 font-sans flex flex-col">
+        <Navbar />
+        <main className="flex-grow medicare-main">
+          <Suspense
+            fallback={
+              <div
+                role="status"
+                className="py-12 text-center text-slate-500"
+              >
+                Đang tải trang...
+              </div>
+            }
+          >
             <Routes>
               <Route path="/" element={<Home />} />
               <Route path="/login" element={<Login />} />
               <Route path="/register" element={<Register />} />
-              <Route path="/patient" element={<RoleGate role="PATIENT"><PatientBooking /></RoleGate>} />
+              <Route path="/patient" element={
+                <RoleGate role="PATIENT"><PatientBooking /></RoleGate>
+              } />
               <Route path="/profile" element={<Profile />} />
-              <Route path="/doctor" element={<RoleGate role="DOCTOR"><DoctorDashboard /></RoleGate>} />
-              <Route path="/patient/history" element={<RoleGate role="PATIENT"><PatientHistory /></RoleGate>} />
-              <Route path="/doctor/schedules" element={<RoleGate role="DOCTOR"><DoctorSchedule /></RoleGate>} />
-              <Route path="/admin" element={<RoleGate role="ADMIN"><AdminDashboard /></RoleGate>} />
-              <Route path="/reception" element={<RoleGate role="RECEPTIONIST"><ReceptionDashboard /></RoleGate>} />
-              <Route path="/doctor/queue" element={<RoleGate role="DOCTOR"><DoctorQueueDashboard /></RoleGate>} />
-              <Route path="/ai-assistant" element={<RoleGate role="PATIENT"><AiAssistant /></RoleGate>} />
+              <Route path="/doctor" element={
+                <RoleGate role="DOCTOR"><DoctorDashboard /></RoleGate>
+              } />
+              <Route path="/patient/history" element={
+                <RoleGate role="PATIENT"><PatientHistory /></RoleGate>
+              } />
+              <Route path="/doctor/schedules" element={
+                <RoleGate role="DOCTOR"><DoctorSchedule /></RoleGate>
+              } />
+              <Route path="/admin" element={
+                <RoleGate role="ADMIN"><AdminDashboard /></RoleGate>
+              } />
+              <Route path="/reception" element={
+                <RoleGate role="RECEPTIONIST"><ReceptionDashboard /></RoleGate>
+              } />
+              <Route path="/doctor/queue" element={
+                <RoleGate role="DOCTOR"><DoctorQueueDashboard /></RoleGate>
+              } />
+              <Route path="/ai-assistant" element={
+                <RoleGate role="PATIENT"><AiAssistant /></RoleGate>
+              } />
             </Routes>
-          </main>
-          <ClinicFooter />
-        </div>
-      </Router>
+          </Suspense>
+        </main>
+        <ClinicFooter />
+      </div>
+    </Router>
   );
 }
-
 export default App;
