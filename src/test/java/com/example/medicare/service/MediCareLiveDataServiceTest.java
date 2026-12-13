@@ -163,4 +163,51 @@ class MediCareLiveDataServiceTest {
         assertTrue(response.answer().contains("09:00"));
         assertTrue(response.answer().contains("09:30"));
     }
-}
+    @Test
+    void preservesSpecialtyForDoctorFollowUp() {
+        when(specialties.listAll()).thenReturn(
+                List.of(cardiology())
+        );
+        when(doctors.search(1L, null)).thenReturn(
+                List.of(doctor())
+        );
+        var context =
+                new com.example.medicare.dto.AiConversationContext(
+                        1L, null, null, "SPECIALTIES"
+                );
+        var response = service.answer(
+                "Có những bác sĩ nào?", context
+        );
+        assertEquals("LIVE_DATA", response.answerType());
+        assertEquals(1L, response.context().specialtyId());
+        assertEquals("DOCTORS", response.context().topic());
+        verify(doctors).search(1L, null);
+    }
+    @Test
+    void rejectsStaleSpecialtyContext() {
+        when(specialties.listAll()).thenReturn(
+                List.of(cardiology())
+        );
+        var context =
+                new com.example.medicare.dto.AiConversationContext(
+                        999L, null, null, "SPECIALTIES"
+                );
+        var response = service.answer(
+                "Có những bác sĩ nào?", context
+        );
+        assertEquals("CLARIFICATION", response.answerType());
+        verifyNoInteractions(doctors);
+    }
+    @Test
+    void confirmsExistingSpecialtyFromDatabase() {
+        when(specialties.listAll()).thenReturn(
+                List.of(cardiology())
+        );
+        var response = service.answer(
+                "MediCare có chuyên khoa Tim mạch không?",
+                com.example.medicare.dto.AiConversationContext.empty()
+        );
+        assertEquals("LIVE_DATA", response.answerType());
+        assertEquals(1L, response.context().specialtyId());
+        assertEquals("SPECIALTIES", response.context().topic());
+    }}

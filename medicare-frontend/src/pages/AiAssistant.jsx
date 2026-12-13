@@ -51,6 +51,7 @@ function getErrorMessage(error) {
 export default function AiAssistant() {
   const [question, setQuestion] = useState('');
   const [messages, setMessages] = useState([]);
+  const [conversationContext, setConversationContext] = useState(null);
   const [isSending, setIsSending] = useState(false);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const threadRef = useRef(null);
@@ -75,6 +76,13 @@ export default function AiAssistant() {
 
   useEffect(() => () => controllerRef.current?.abort(), []);
 
+  function resetConversation() {
+    if (isSending) return;
+    setMessages([]);
+    setQuestion('');
+    setConversationContext(null);
+    setElapsedSeconds(0);
+  }
   async function sendQuestion(event) {
     event.preventDefault();
     const text = question.trim();
@@ -89,11 +97,15 @@ export default function AiAssistant() {
     setIsSending(true);
 
     try {
-      const { data } = await axiosClient.post('/ai/ask', { question: text }, {
+      const { data } = await axiosClient.post('/ai/ask', {
+        question: text,
+        context: conversationContext,
+      }, {
         signal: controller.signal,
         timeout: 40000,
       });
       if (controller.signal.aborted) return;
+      setConversationContext(data?.context ?? null);
       setMessages(previous => [...previous, {
         id: `assistant-${id}`,
         role: 'assistant',
@@ -141,7 +153,17 @@ export default function AiAssistant() {
               <span className="mc-ai__agent-mark" aria-hidden="true">✦</span>
               <div><strong>AI MediCare Assistant</strong><small>Hỗ trợ hệ thống và kiến thức y khoa</small></div>
             </div>
-            <span className="mc-ai__status"><span /> Hybrid AI · MediCare</span>
+            <div className="flex items-center gap-3">
+              <span className="mc-ai__status"><span /> Hybrid AI · MediCare</span>
+              <button
+                type="button"
+                className="mc-ai__suggestion"
+                onClick={resetConversation}
+                disabled={isSending}
+              >
+                Cuộc trò chuyện mới
+              </button>
+            </div>
           </div>
 
           <div className="mc-ai__thread" ref={threadRef} aria-label="Nội dung hội thoại" aria-live="polite">
@@ -190,6 +212,20 @@ export default function AiAssistant() {
                       Nhập lại câu hỏi
                     </button>
                   )}
+                  {item.role === 'assistant' && item.answerType === 'LIVE_DATA' && (
+                    <div className="mc-ai__evidence">
+                      <span className="mc-ai__evidence-ok">
+                        Dữ liệu thực tế MediCare
+                      </span>
+                    </div>
+                  )}
+                  {item.role === 'assistant' && item.answerType === 'SYSTEM_GUIDE' && (
+                    <div className="mc-ai__evidence">
+                      <span className="mc-ai__evidence-ok">
+                        Hướng dẫn hệ thống MediCare
+                      </span>
+                    </div>
+                  )}
                   {item.role === 'assistant' && (!item.answerType || item.answerType === 'MEDICAL_RAG') && (
                     <div className="mc-ai__evidence">
                       <span className={item.grounded && item.sources.length > 0 ? 'mc-ai__evidence-ok' : 'mc-ai__evidence-empty'}>
@@ -214,8 +250,8 @@ export default function AiAssistant() {
               <div className="mc-ai__message mc-ai__message--assistant" role="status">
                 <span className="mc-ai__message-avatar" aria-hidden="true">✦</span>
                 <div className="mc-ai__bubble mc-ai__typing">
-                  {elapsedSeconds < 12 ? 'Đang tìm tài liệu...' :
-                    elapsedSeconds < 25 ? 'Gemini đang tổng hợp câu trả lời...' :
+                  {elapsedSeconds < 12 ? 'Đang xử lý câu hỏi...' :
+                    elapsedSeconds < 25 ? 'Đang truy vấn dữ liệu và tổng hợp câu trả lời...' :
                       'Hệ thống đang phản hồi chậm...'}
                   <span className="mc-ai__elapsed"> {elapsedSeconds}s</span>
                 </div>

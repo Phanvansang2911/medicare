@@ -1,6 +1,7 @@
 package com.example.medicare.service;
 import com.example.medicare.config.BookingProperties;
 import com.example.medicare.dto.AiChatResponse;
+import com.example.medicare.dto.AiConversationContext;
 import com.example.medicare.dto.AppointmentResponse;
 import com.example.medicare.dto.DoctorResponse;
 import com.example.medicare.dto.SpecialtyResponse;
@@ -39,6 +40,118 @@ public class MediCareLiveDataService {
             DateTimeFormatter.ofPattern("dd/MM/yyyy");
     private static final DateTimeFormatter TIME =
             DateTimeFormatter.ofPattern("HH:mm");
+    public AiChatResponse answer(
+            String question,
+            AiConversationContext context
+    ) {
+        String q = normalize(question);
+        if (has(q, "cua toi", "toi co lich",
+                "toi da dat", "lich kham cua minh",
+                "toi co bao nhieu lich", "lich cua minh")) {
+            return answer(question);
+        }
+        var specialties = specialtyService.listAll();
+        SpecialtyResponse explicitSpecialty =
+                findSpecialty(q, specialties);
+        Long specialtyId = explicitSpecialty == null
+                ? null : explicitSpecialty.id();
+        boolean resetScope = has(q,
+                "tat ca", "toan bo", "toan he thong");
+        boolean followUp = has(q,
+                "khoa do", "khoa nay", "bac si do",
+                "bac si nay", "thi sao", "tiep theo")
+                || q.matches("(hom nay|ngay mai|ngay kia)")
+                || q.matches("(co nhung bac si nao|co bac si nao)");
+        if (context != null
+                && specialtyId == null
+                && followUp
+                && !resetScope) {
+            specialtyId = context.specialtyId();
+        }
+        final Long requestedSpecialtyId = specialtyId;
+        var selected = specialties.stream()
+                .filter(item -> item.id().equals(requestedSpecialtyId))
+                .findFirst()
+                .orElse(null);
+        if (requestedSpecialtyId != null && selected == null) {
+            return clarification(
+                    "Chuyên khoa trước đó không còn khả dụng. "
+                    + "Bạn muốn chọn chuyên khoa nào?"
+            );
+        }
+        String topic;
+        if (has(q, "lich trong", "con lich", "khung gio",
+                "gio trong", "lich kham hom nay",
+                "lich kham ngay mai")) {
+            topic = "SLOTS";
+        } else if (has(q, "bac si")) {
+            topic = "DOCTORS";
+        } else if (has(q, "chuyen khoa")) {
+            topic = "SPECIALTIES";
+        } else if (followUp && context != null) {
+            topic = context.topic();
+        } else {
+            return answer(question);
+        }
+        if (topic == null) {
+            return clarification(
+                    "Bạn muốn xem chuyên khoa, bác sĩ hay lịch trống?"
+            );
+        }
+        LocalDate date;
+        try {
+            date = AiDateResolver.resolve(
+                    question, LocalDate.now()
+            );
+        } catch (java.time.DateTimeException ex) {
+            return clarification(
+                    "Ngày khám không hợp lệ. Bạn vui lòng nhập lại."
+            );
+        }
+        if (date == null && followUp && context != null) {
+            date = context.date();
+        }
+        if ("SPECIALTIES".equals(topic)) {
+            if (selected != null) {
+                return reply(
+                    "MediCare hiện có chuyên khoa **"
+                    + selected.name() + "** đang hoạt động."
+                ).withContext(new AiConversationContext(
+                    selected.id(), null, null, "SPECIALTIES"
+                ));
+            }
+            return specialties().withContext(
+                    new AiConversationContext(
+                            null, null, null, "SPECIALTIES"
+                    )
+            );
+        }
+        String effectiveQuestion = question;
+        if (selected != null) {
+            effectiveQuestion += " " + selected.name();
+        }
+        if ("DOCTORS".equals(topic)) {
+            return doctors(normalize(effectiveQuestion))
+                    .withContext(new AiConversationContext(
+                            specialtyId, null, null, "DOCTORS"
+                    ));
+        }
+        if ("SLOTS".equals(topic)) {
+            if (date == null) {
+                return clarification(
+                    "Bạn muốn xem lịch trống vào ngày nào?"
+                ).withContext(new AiConversationContext(
+                    specialtyId, null, null, "SLOTS"
+                ));
+            }
+            return availableSlots(
+                    normalize(effectiveQuestion), date
+            ).withContext(new AiConversationContext(
+                    specialtyId, null, date, "SLOTS"
+            ));
+        }
+        return clarification("Bạn vui lòng nói rõ yêu cầu tra cứu.");
+    }
     public AiChatResponse answer(String question) {
         String q = normalize(question);
         if (has(q, "cua toi", "toi co lich", "toi da dat",
@@ -107,19 +220,29 @@ public class MediCareLiveDataService {
         return reply(result.toString());
     }
     private AiChatResponse availableSlots(String question) {
-        LocalDateTime now = LocalDateTime.now();
-        LocalDate date;
-        if (has(question, "ngay mai", "mai")) {
-            date = now.toLocalDate().plusDays(1);
-        } else if (has(question, "hom nay")) {
-            date = now.toLocalDate();
-        } else {
-            return clarification("""
-                    Bạn muốn xem lịch trống hôm nay hay ngày mai?
-                    Ví dụ: Bác sĩ nào còn lịch trống ngày mai?
-                    """);
+        try {
+            LocalDate date = AiDateResolver.resolve(
+                    question, LocalDate.now()
+            );
+            if (date == null) {
+                return clarification(
+                        "Bạn muốn xem lịch trống vào ngày nào?"
+                );
+            }
+            return availableSlots(question, date);
+        } catch (java.time.DateTimeException ex) {
+            return clarification("Ngày khám không hợp lệ.");
         }
-        if (date.isAfter(now.toLocalDate()
+    }
+    private AiChatResponse availableSlots(
+            String question, LocalDate date
+    ) {
+        LocalDateTime now = LocalDateTime.now();
+        if (date.isBefore(now.toLocalDate())) {
+            return clarification(
+                    "Không thể tra cứu lịch đặt khám trong quá khứ."
+            );
+        }        if (date.isAfter(now.toLocalDate()
                 .plusDays(bookingProperties.getMaxAdvanceDays()))) {
             return reply("Ngày được chọn nằm ngoài thời hạn đặt lịch.");
         }

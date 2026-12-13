@@ -1,5 +1,6 @@
 package com.example.medicare.service;
 import com.example.medicare.dto.AiChatResponse;
+import com.example.medicare.dto.AiConversationContext;
 import com.example.medicare.dto.AiIntent;
 import com.example.medicare.exception.BusinessException;
 import lombok.RequiredArgsConstructor;
@@ -20,6 +21,12 @@ public class AiAssistantService {
     private final GeminiRagService ragService;
     private final MediCareLiveDataService liveDataService;
     public AiChatResponse ask(String rawQuestion) {
+        return ask(rawQuestion, null);
+    }
+    public AiChatResponse ask(
+            String rawQuestion,
+            AiConversationContext context
+    ) {
         String question = rawQuestion == null
                 ? ""
                 : rawQuestion.trim();
@@ -37,11 +44,18 @@ public class AiAssistantService {
             );
         }
         AiIntent intent = classifier.classify(question);
+        if (context != null
+                && context.topic() != null
+                && classifier.isContextFollowUp(question)) {
+            return liveDataService.answer(question, context);
+        }
         if (intent == AiIntent.MEDICAL_RAG) {
             return ragService.ask(question);
         }
         if (intent == AiIntent.LIVE_DATA) {
-            return liveDataService.answer(question);
+            return context == null
+                    ? liveDataService.answer(question)
+                    : liveDataService.answer(question, context);
         }
         return knowledgeService.answer(intent);
     }

@@ -105,4 +105,37 @@ class AiAssistantServiceTest {
                 () -> assistant.ask("a".repeat(1201))
         );
     }
-}
+    @Test
+    void followUpUsesLiveContextWithoutGemini() {
+        var context =
+                new com.example.medicare.dto.AiConversationContext(
+                        1L, null, null, "SLOTS"
+                );
+        var expected = new AiChatResponse(
+                "Lịch khám ngày mai",
+                List.of(),
+                false,
+                "LIVE_DATA",
+                context
+        );
+        when(liveData.answer("Ngày mai thì sao?", context))
+                .thenReturn(expected);
+        assertEquals(expected,
+                assistant.ask("Ngày mai thì sao?", context));
+        verifyNoInteractions(rag);
+    }
+    @Test
+    void medicalQuestionDoesNotForwardLiveContext() {
+        String question = "Tăng huyết áp là gì?";
+        var context =
+                new com.example.medicare.dto.AiConversationContext(
+                        1L, 10L, null, "DOCTORS"
+                );
+        var expected = new AiChatResponse(
+                "Medical answer", List.of(), false
+        );
+        when(rag.ask(question)).thenReturn(expected);
+        assertEquals(expected, assistant.ask(question, context));
+        verify(rag).ask(question);
+        verifyNoInteractions(liveData);
+    }}

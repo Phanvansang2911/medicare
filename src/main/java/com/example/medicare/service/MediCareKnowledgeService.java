@@ -29,6 +29,10 @@ public class MediCareKnowledgeService {
                     - Giải thích quy định đặt lịch.
                     - Hướng dẫn xem lịch sử và trạng thái lịch hẹn.
                     - Tra cứu kiến thức y khoa từ tài liệu tham khảo.
+                    - Xem chuyên khoa và bác sĩ đang hoạt động.
+                    - Tra cứu các khung giờ khám còn trống.
+                    - Xem lịch hẹn của tài khoản đang đăng nhập.
+                    - Tiếp tục tra cứu theo ngữ cảnh cuộc trò chuyện.
                     Tôi không tự đặt lịch thay bạn, không chẩn đoán
                     bệnh và không thay thế tư vấn của bác sĩ.
                     Bạn muốn tìm hiểu chức năng nào?
@@ -108,6 +112,9 @@ public class MediCareKnowledgeService {
                     - ARRIVED: Bệnh nhân đã check-in.
                     - CANCELLED: Lịch đã bị hủy.
                     - REJECTED: Lịch bị từ chối.
+                    - COMPLETED: Đã hoàn thành khám.
+                    - EXPIRED: Lịch đã hết hạn xác nhận.
+                    - NO_SHOW: Bệnh nhân không đến khám.
                     Kiểm tra trạng thái lịch cụ thể
                     tại mục Lịch sử khám.
                     """, "SYSTEM_GUIDE");

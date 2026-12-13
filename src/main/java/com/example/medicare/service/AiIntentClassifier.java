@@ -28,6 +28,11 @@ public class AiIntentClassifier {
         }
         if (has(q,
                 "bao nhieu bac si",
+                "co chuyen khoa",
+                "con lich khong",
+                "lich trong ngay kia",
+                "khoa do co bac si nao",
+                "khoa nay co bac si nao",
                 "so luong bac si",
                 "bao nhieu chuyen khoa",
                 "he thong co bac si nao",
@@ -117,6 +122,20 @@ public class AiIntentClassifier {
             return AiIntent.CLARIFICATION;
         }
         return AiIntent.MEDICAL_RAG;
+    }
+    public boolean isContextFollowUp(String question) {
+        String q = normalize(question);
+        return q.matches(
+                "(hom nay|ngay mai|ngay kia)( thi sao)?"
+        )
+                || q.matches(
+                    "(co nhung bac si nao|co bac si nao)"
+                )
+                || has(q, "khoa do co bac si nao",
+                    "khoa nay co bac si nao",
+                    "ngay mai thi sao",
+                    "hom nay thi sao",
+                    "ngay kia thi sao");
     }
     private boolean has(String question, String... phrases) {
         String padded = " " + question + " ";

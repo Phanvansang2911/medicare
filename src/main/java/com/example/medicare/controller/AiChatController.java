@@ -19,6 +19,11 @@ public class AiChatController {
     public AiChatResponse ask(
             @Valid @RequestBody AiChatRequest request
     ) {
-        return assistantService.ask(request.question());
+        return assistantService.ask(
+                request.question(),
+                request.context() == null
+                        ? com.example.medicare.dto.AiConversationContext.empty()
+                        : request.context()
+        );
     }
 }
