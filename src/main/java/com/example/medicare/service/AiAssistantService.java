@@ -18,6 +18,7 @@ public class AiAssistantService {
     private final AiIntentClassifier classifier;
     private final MediCareKnowledgeService knowledgeService;
     private final GeminiRagService ragService;
+    private final MediCareLiveDataService liveDataService;
     public AiChatResponse ask(String rawQuestion) {
         String question = rawQuestion == null
                 ? ""
@@ -38,6 +39,9 @@ public class AiAssistantService {
         AiIntent intent = classifier.classify(question);
         if (intent == AiIntent.MEDICAL_RAG) {
             return ragService.ask(question);
+        }
+        if (intent == AiIntent.LIVE_DATA) {
+            return liveDataService.answer(question);
         }
         return knowledgeService.answer(intent);
     }

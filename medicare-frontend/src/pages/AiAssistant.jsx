@@ -7,12 +7,14 @@ import '../styles/ai-assistant.css';
 
 const MAX_QUESTION_LENGTH = 1200;
 const QUICK_QUESTIONS = [
-  'Xin chào, bạn giúp được gì?',
+  'Bạn giúp được gì?',
+  'MediCare có những chuyên khoa nào?',
+  'Hệ thống có bao nhiêu bác sĩ?',
+  'Bác sĩ nào còn lịch trống ngày mai?',
+  'Tôi có lịch khám nào?',
   'Hướng dẫn đặt lịch khám',
   'Quy định đặt lịch',
   'Cách hủy lịch khám',
-  'Tôi muốn đổi lịch khám',
-  'Xem lịch sử khám',
   'Tăng huyết áp là gì?'
 ];
 

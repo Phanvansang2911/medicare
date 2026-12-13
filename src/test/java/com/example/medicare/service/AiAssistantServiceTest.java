@@ -9,16 +9,19 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 class AiAssistantServiceTest {
     private GeminiRagService rag;
+    private MediCareLiveDataService liveData;
     private BookingProperties props;
     private AiAssistantService assistant;
     @BeforeEach
     void setup() {
         rag = mock(GeminiRagService.class);
+        liveData = mock(MediCareLiveDataService.class);
         props = mock(BookingProperties.class);
         assistant = new AiAssistantService(
                 new AiIntentClassifier(),
                 new MediCareKnowledgeService(props),
-                rag
+                rag,
+                liveData
         );
     }
     @Test
@@ -59,10 +62,17 @@ class AiAssistantServiceTest {
         verify(rag).ask(question);
     }
     @Test
-    void unavailableLiveDataIsNotInvented() {
-        AiChatResponse response =
-                assistant.ask("Tôi có lịch khám nào?");
-        assertEquals("CLARIFICATION", response.answerType());
+    void liveDataUsesLocalServiceInsteadOfGemini() {
+        String question = "Tôi có lịch khám nào?";
+        AiChatResponse expected = new AiChatResponse(
+                "Lịch hẹn thực tế",
+                List.of(),
+                false,
+                "LIVE_DATA"
+        );
+        when(liveData.answer(question)).thenReturn(expected);
+        assertEquals(expected, assistant.ask(question));
+        verify(liveData).answer(question);
         verifyNoInteractions(rag);
     }
     @Test
