@@ -1,3 +1,10 @@
+import { useSyncExternalStore } from 'react';
+import AccountAvatar from './doctors/AccountAvatar';
+import {
+    subscribeIdentity,
+    identitySnapshot,
+    notifyIdentityChanged
+} from '../utils/profileIdentity';
 import { useState } from 'react';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
 
@@ -28,7 +35,7 @@ const roleLabels = {
 export default function Navbar() {
   const navigate = useNavigate();
   const [isMenuOpen, setMenuOpen] = useState(false);
-  const userStr = localStorage.getItem('user');
+  const userStr = useSyncExternalStore(subscribeIdentity, identitySnapshot);
   const user = (() => { try { return userStr ? JSON.parse(userStr) : null; } catch { return null; } })();
   const role = user?.role || 'GUEST';
 
@@ -53,6 +60,7 @@ export default function Navbar() {
   const handleLogout = () => {
     localStorage.removeItem('token');
     localStorage.removeItem('user');
+    notifyIdentityChanged();
     setMenuOpen(false);
     navigate('/login');
     window.location.reload();
@@ -88,7 +96,7 @@ export default function Navbar() {
             {user ? (
               <>
                 <Link to="/profile" className="mc-account" title="Hồ sơ cá nhân" onClick={() => setMenuOpen(false)}>
-                  <span className="mc-account__avatar">{user.fullName?.trim()?.charAt(0)?.toUpperCase() || 'U'}</span>
+                  <span className="mc-account__avatar"><AccountAvatar user={user} /></span>
                   <span className="mc-account__copy"><strong>{user.fullName || 'Tài khoản MediCare'}</strong><small>{roleLabels[role] || role}</small></span>
                 </Link>
                 <button type="button" onClick={handleLogout} className="mc-logout" title="Đăng xuất">

@@ -22,7 +22,7 @@ export default function AdminDashboard() {
     const fetchData = useCallback(async () => {
         // Gọi 3 API độc lập, cái nào lỗi thì bỏ qua cái đó
         const results = await Promise.allSettled([
-            axiosClient.get('/doctors'),
+            axiosClient.get('/admin/doctors'),
             axiosClient.get('/specialties'),
             axiosClient.get('/admin/appointments?page=0&size=100')
         ]);

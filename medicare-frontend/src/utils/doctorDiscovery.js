@@ -1,3 +1,5 @@
+import axiosClient from '../api/axiosClient';
+
 export const normalize = value => String(value || '')
     .toLowerCase()
     .normalize('NFD')
@@ -16,4 +18,23 @@ export function experienceOf(doctor) {
         && year <= current
         ? current - year
         : null;
+}
+
+export function resolveAvatarUrl(value) {
+    if (!value || typeof value !== 'string') {
+        return null;
+    }
+    const prefix = '/api/doctors/avatars/';
+    if (!value.startsWith(prefix)) {
+        return null;
+    }
+    const fileName = value.slice(prefix.length);
+    const pattern =
+        /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.jpg$/;
+    if (!pattern.test(fileName)) {
+        return null;
+    }
+    return axiosClient.getUri({
+        url: `/doctors/avatars/${fileName}`
+    });
 }

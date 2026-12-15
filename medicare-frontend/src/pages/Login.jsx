@@ -1,3 +1,5 @@
+import { notifyIdentityChanged } from '../utils/profileIdentity';
+import { toast } from '../utils/toast';
 import AuthVisual from '../components/AuthVisual';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -22,8 +24,9 @@ export default function Login() {
             // Lưu token và thông tin user vào localStorage
             localStorage.setItem('token', data.accessToken);
             localStorage.setItem('user', JSON.stringify(data.user));
+            notifyIdentityChanged();
 
-            alert(`Đăng nhập thành công! Chào ${data.user.fullName}`);
+            toast.auto(`Đăng nhập thành công! Chào ${data.user.fullName}`);
 
             // Chuyển hướng dựa vào Role (tạm thời về trang chủ)
             if (data.user.role === 'ADMIN') {

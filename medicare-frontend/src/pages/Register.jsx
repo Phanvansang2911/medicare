@@ -1,3 +1,4 @@
+import { toast } from '../utils/toast';
 import AuthVisual from '../components/AuthVisual';
 import { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
@@ -19,7 +20,7 @@ export default function Register() {
 
         try {
             await axiosClient.post('/auth/register', formData);
-            alert('Đăng ký thành công! Vui lòng đăng nhập.');
+            toast.auto('Đăng ký thành công! Vui lòng đăng nhập.');
             navigate('/login');
         } catch (err) {
             setError(err.response?.data?.message || 'Đăng ký thất bại. Vui lòng thử lại!');

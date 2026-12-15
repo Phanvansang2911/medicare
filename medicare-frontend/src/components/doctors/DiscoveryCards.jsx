@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { resolveAvatarUrl } from '../../utils/doctorDiscovery';
 import { Link } from 'react-router-dom';
 import {
     normalize,
@@ -48,12 +49,12 @@ function specialtyVisual(name) {
 }
 export function DoctorAvatar({ doctor, large = false }) {
     const [failedUrl, setFailedUrl] = useState(null);
-    const url = doctor.avatarUrl;
+    const url = resolveAvatarUrl(doctor.avatarUrl);
     const showImage = url && failedUrl !== url;
     return (
         <div className={`dd-portrait ${large ? 'dd-portrait-large' : ''}`}>
             {showImage ? (
-                <img
+                <img data-mc-doctor-portrait="true"
                     src={url}
                     alt={`Ảnh hồ sơ ${doctor.fullName}`}
                     loading={large ? 'eager' : 'lazy'}

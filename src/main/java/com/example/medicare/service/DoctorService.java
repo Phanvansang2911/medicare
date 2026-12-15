@@ -18,7 +18,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import com.example.medicare.dto.DoctorUpdateRequest;
 import com.example.medicare.security.CurrentUserService;
-import org.springframework.transaction.annotation.Transactional;
+
 
 import java.util.List;
 
@@ -32,10 +32,12 @@ public class DoctorService {
     private final PasswordEncoder passwordEncoder;
     private final CurrentUserService currentUserService;
 
+    @Transactional(readOnly = true)
     public List<DoctorResponse> search(Long specialtyId, String keyword) {
         return doctorRepo.search(specialtyId, keyword).stream().map(DoctorResponse::from).toList();
     }
 
+    @Transactional(readOnly = true)
     public DoctorResponse get(Long id) {
         Doctor d = doctorRepo.findById(id)
                 .orElseThrow(() -> new BusinessException(HttpStatus.NOT_FOUND, "Không tìm thấy bác sĩ"));
@@ -76,6 +78,7 @@ public class DoctorService {
         d.setActive(!d.isActive());
         return DoctorResponse.from(doctorRepo.save(d));
     }
+    @Transactional(readOnly = true)
     public DoctorResponse getMyProfile() {
         Doctor d = currentUserService.getCurrentDoctor();
         return DoctorResponse.from(d);
@@ -86,14 +89,43 @@ public class DoctorService {
         Doctor d = currentUserService.getCurrentDoctor();
 
         // Cập nhật thông tin User
-        d.getUser().setFullName(req.fullName());
-        d.getUser().setPhone(req.phone());
+        d.getUser().setFullName(req.fullName().trim());
+        d.getUser().setPhone(trimToNull(req.phone()));
         userRepo.save(d.getUser());
 
         // Cập nhật thông tin Doctor
-        d.setDegree(req.degree());
-        d.setDescription(req.description());
+        d.setDegree(trimToNull(req.degree()));
+        d.setDescription(trimToNull(req.description()));
+        d.setPracticeStartYear(req.practiceStartYear());
+        d.setEducation(trimToNull(req.education()));
+        d.setWorkExperience(trimToNull(req.workExperience()));
+        d.setExpertise(trimToNull(req.expertise()));
 
         return DoctorResponse.from(doctorRepo.save(d));
     }
-}
+    private String trimToNull(String value) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        return value.trim();
+    }    @Transactional(readOnly = true)
+    public DoctorResponse getPublicProfile(Long id) {
+        Doctor doctor = doctorRepo.findById(id)
+                .filter(Doctor::isActive)
+                .orElseThrow(() -> new BusinessException(
+                        HttpStatus.NOT_FOUND,
+                        "Doctor not found"
+                ));
+        return DoctorResponse.from(doctor);
+    }    @Transactional(readOnly = true)
+    public List<DoctorResponse> searchForAdmin(
+            Long specialtyId,
+            String keyword
+    ) {
+        return doctorRepo.searchForAdmin(
+                specialtyId,
+                keyword
+        ).stream()
+                .map(DoctorResponse::from)
+                .toList();
+    }}

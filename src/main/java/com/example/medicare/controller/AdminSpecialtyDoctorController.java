@@ -48,4 +48,10 @@ public class AdminSpecialtyDoctorController {
     public DoctorResponse toggleDoctor(@PathVariable Long id) {
         return doctorService.toggleActive(id);
     }
-}
+    @GetMapping("/doctors")
+    public java.util.List<DoctorResponse> listDoctors(
+            @RequestParam(required = false) Long specialtyId,
+            @RequestParam(required = false) String keyword
+    ) {
+        return doctorService.searchForAdmin(specialtyId, keyword);
+    }}

@@ -25,6 +25,16 @@ public class Doctor {
 
     @Column(columnDefinition = "TEXT")
     private String description;
+    @Column(name = "avatar_url", length = 500)
+    private String avatarUrl;
+    @Column(name = "practice_start_year")
+    private Integer practiceStartYear;
+    @Column(columnDefinition = "TEXT")
+    private String education;
+    @Column(name = "work_experience", columnDefinition = "TEXT")
+    private String workExperience;
+    @Column(columnDefinition = "TEXT")
+    private String expertise;
 
     @Column(nullable = false)
     @Builder.Default

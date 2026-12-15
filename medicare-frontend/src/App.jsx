@@ -1,3 +1,4 @@
+import ToastHost from './components/ToastHost';
 import './styles/medicare-premium.css';
 import { lazy, Suspense } from 'react';
 import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
@@ -84,7 +85,8 @@ function App() {
         </main>
         <ClinicFooter />
       </div>
-    </Router>
+    <ToastHost />
+        </Router>
   );
 }
 export default App;
