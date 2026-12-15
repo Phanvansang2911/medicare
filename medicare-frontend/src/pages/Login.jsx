@@ -1,3 +1,4 @@
+import AuthVisual from '../components/AuthVisual';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axiosClient from '../api/axiosClient';
@@ -42,8 +43,10 @@ export default function Login() {
     };
 
     return (
-        <div className="flex justify-center items-center h-[80vh]">
-            <div className="bg-white p-8 rounded-lg shadow-md w-full max-w-md">
+        <div className="mc-premium-page mc-auth-page">
+    <div className="mc-auth-layout">
+        <AuthVisual />
+            <div className="mc-auth-form bg-white">
                 <h2 className="text-2xl font-bold text-center text-gray-800 mb-6">Đăng nhập</h2>
 
                 {error && <div className="bg-red-100 text-red-700 p-3 rounded mb-4 text-sm">{error}</div>}
@@ -82,5 +85,6 @@ export default function Login() {
                 </p>
             </div>
         </div>
-    );
+    </div>
+);
 }

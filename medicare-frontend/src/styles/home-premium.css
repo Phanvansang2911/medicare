@@ -1,0 +1,181 @@
+/* MEDICARE HOME V3 */
+.mc-home-v3 {
+    --home-blue: #1764e8;
+    --home-navy: #10253f;
+    background: #f3f7fb;
+}
+.mc-home-hero {
+    isolation: isolate;
+    overflow: hidden;
+    color: #10253f;
+    background:
+        radial-gradient(
+            circle at 92% 10%,
+            #cceaf5,
+            transparent 38%
+        ),
+        linear-gradient(
+            115deg,
+            #f8fbff,
+            #eaf4fc
+        );
+    border-bottom: 1px solid #dce8f2;
+}
+.mc-home-hero > div:first-child {
+    opacity: .25;
+}
+.mc-home-hero-grid {
+    align-items: center;
+    gap: 48px;
+}
+.mc-home-title {
+    font-size: clamp(34px, 4vw, 56px);
+    font-weight: 800;
+    line-height: 1.15;
+    letter-spacing: -.045em;
+    color: #10253f;
+}
+.mc-home-title > span {
+    color: #1764e8;
+}
+.mc-home-hero-grid > div:first-child > p {
+    color: #536c84;
+    max-width: 530px;
+    line-height: 1.8;
+}
+.mc-home-hero-grid > div:first-child > div:first-child {
+    background: #e1f5f1;
+    border-color: #bce6dc;
+    color: #0f766e;
+}
+.mc-home-hero-grid > div:first-child > div:first-child > span {
+    background: #0d9488;
+}
+.mc-home-hero-grid > div:first-child a {
+    min-height: 48px;
+    border-radius: 12px;
+}
+.mc-home-hero-grid > div:first-child a:last-child {
+    background: #fff;
+    border: 1px solid #c6d8ea;
+    color: #1764e8;
+}
+.mc-home-hero-grid > div:first-child a:last-child svg {
+    color: #1764e8;
+}
+.mc-home-summary {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    border: 1px solid #d7e5f0;
+    background: rgba(255,255,255,.94);
+    box-shadow: 0 16px 40px rgba(16,37,63,.08);
+    border-radius: 24px;
+    color: #10253f;
+}
+.mc-home-summary::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    top: -60px;
+    right: -50px;
+    width: 180px;
+    height: 180px;
+    border-radius: 50%;
+    background: #eaf4ff;
+}
+.mc-home-summary h2 {
+    color: #10253f;
+}
+.mc-home-summary .text-white {
+    color: #10253f;
+}
+.mc-home-summary .text-slate-300,
+.mc-home-summary .text-blue-200 {
+    color: #64748b;
+}
+.mc-home-summary .bg-white\/5 {
+    background: #f5f8fc;
+}
+.mc-home-summary .border-white\/10 {
+    border-color: #e1eaf2;
+}
+.mc-home-summary .text-cyan-300 {
+    color: #1764e8;
+}
+.mc-home-summary .text-amber-300 {
+    color: #b7791f;
+}
+.mc-home-summary .text-emerald-300 {
+    color: #0d9488;
+}
+.mc-home-summary .text-cyan-200 {
+    color: #1764e8;
+}
+.mc-home-summary a {
+    color: #1764e8;
+}
+.mc-home-summary a.bg-blue-600 {
+    color: #fff;
+}
+.mc-home-summary a:hover {
+    color: #114fc0;
+}
+.mc-home-search {
+    position: relative;
+    border: 1px solid #dce7f0;
+    padding: 20px;
+    box-shadow: 0 12px 32px rgba(16,37,63,.06);
+}
+.mc-home-search input,
+.mc-home-search select {
+    min-height: 48px;
+    border-color: #dce7f0;
+    background: #f8fafc;
+}
+.mc-home-search button {
+    min-height: 48px;
+    background: linear-gradient(110deg,#1764e8,#1255cd);
+}
+.mc-home-v3 section:not(.mc-home-hero) h2 {
+    color: #10253f;
+    letter-spacing: -.035em;
+}
+.mc-home-v3 section:not(.mc-home-hero) article {
+    border-color: #dfe8ef;
+    box-shadow: 0 6px 20px rgba(16,37,63,.035);
+}
+.mc-home-v3 section a {
+    transition:
+        background-color .2s,
+        border-color .2s,
+        box-shadow .2s,
+        transform .2s;
+}
+@media (max-width: 1023px) {
+    .mc-home-hero-grid {
+        gap: 28px;
+    }
+}
+@media (max-width: 640px) {
+    .mc-home-title {
+        font-size: 34px;
+    }
+    .mc-home-summary {
+        padding: 20px;
+    }
+    .mc-home-summary .grid-cols-3 {
+        gap: 6px;
+    }
+    .mc-home-summary .grid-cols-3 > div {
+        padding: 10px;
+    }
+    .mc-home-search {
+        padding: 16px;
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    .mc-home-v3 * {
+        transition: none !important;
+    }
+}

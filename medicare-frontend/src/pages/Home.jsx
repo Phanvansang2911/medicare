@@ -1,3 +1,5 @@
+import { DoctorCard, SpecialtyCard } from '../components/doctors/DiscoveryCards';
+import '../styles/home-premium.css';
 import { Link, useNavigate } from 'react-router-dom';
 import { useState, useEffect } from 'react';
 import axiosClient from '../api/axiosClient';
@@ -166,15 +168,13 @@ export default function Home() {
     const handleSearch = (e) => {
         e.preventDefault();
         const params = new URLSearchParams();
-        if (selectedSpecialtyFilter) params.append('specialtyId', selectedSpecialtyFilter);
-        if (searchKeyword.trim()) params.append('search', searchKeyword.trim());
-
-        // Nếu có bất kỳ bộ lọc nào thì mới chuyển trang kèm params
-        if (params.toString()) {
-            navigate(`/patient?${params.toString()}`);
-        } else {
-            navigate(`/patient`); // Nếu không nhập gì thì vào trang đặt lịch mặc định
+        if (selectedSpecialtyFilter) {
+            params.set('specialtyId', selectedSpecialtyFilter);
         }
+        if (searchKeyword.trim()) {
+            params.set('keyword', searchKeyword.trim());
+        }
+        navigate(`/doctors${params.size ? '?' + params.toString() : ''}`);
     };
 
 
@@ -394,35 +394,7 @@ export default function Home() {
     // ================= PATIENT OVERVIEW =================
     const bookingPath = user ? '/patient' : '/login';
     const assistantPath = user ? '/ai-assistant' : '/login';
-    const specialtyVisual = (name) => {
-        const normalized = (name || '')
-            .toLowerCase()
-            .normalize('NFD')
-            .replace(/[\u0300-\u036f]/g, '')
-            .replace(/đ/g, 'd');
-        if (normalized.includes('nhi')) {
-            return {
-                color: 'text-teal-600 bg-teal-50',
-                path: 'M9 12h.01M15 12h.01M10 16c1.3 1 2.7 1 4 0M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16ZM12 4c3 0 3 4 0 4'
-            };
-        }
-        if (normalized.includes('da lieu')) {
-            return {
-                color: 'text-violet-600 bg-violet-50',
-                path: 'M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11ZM12 8v7M8.5 11.5h7'
-            };
-        }
-        if (normalized.includes('tai mui hong')) {
-            return {
-                color: 'text-amber-600 bg-amber-50',
-                path: 'M6 9a6 6 0 1 1 12 0c0 5-5 6-5 10a3 3 0 0 1-6 0M9 9a3 3 0 0 1 6 0c0 2-3 3-3 5'
-            };
-        }
-        return {
-            color: 'text-blue-600 bg-blue-50',
-            path: 'M5 3v7a5 5 0 0 0 10 0V3M3 3h4M13 3h4M10 15v2a5 5 0 0 0 10 0v-3M20 14a2 2 0 1 0 0-4 2 2 0 0 0 0 4'
-        };
-    };
+
     const steps = [
         {
             number: '01',
@@ -465,21 +437,21 @@ export default function Home() {
         );
     }
     return (
-        <div className="min-h-screen bg-[#F5F8FC] text-slate-900">
+        <div className="mc-home-v3 min-h-screen bg-[#F5F8FC] text-slate-900">
             {/* HERO */}
-            <section className="relative bg-[#101F3A] text-white">
+            <section className="mc-home-hero relative">
                 <div className="pointer-events-none absolute inset-0 overflow-hidden">
                     <div className="absolute -right-32 -top-32 h-[500px] w-[500px] rounded-full bg-blue-500/15 blur-[100px]" />
                     <div className="absolute bottom-0 left-0 h-64 w-64 rounded-full bg-cyan-400/10 blur-[100px]" />
                 </div>
                 <div className="relative mx-auto max-w-7xl px-5 pb-8 pt-8 sm:px-8 lg:pb-10 lg:pt-12">
-                    <div className="grid items-center gap-10 lg:grid-cols-2">
+                    <div className="mc-home-hero-grid grid items-center gap-10 lg:grid-cols-2">
                         <div>
                             <div className="inline-flex items-center gap-2 rounded-full border border-cyan-300/20 bg-cyan-300/10 px-4 py-2 text-xs font-semibold tracking-wide text-cyan-200">
                                 <span className="h-2 w-2 rounded-full bg-cyan-300" />
                                 HỆ THỐNG Y TẾ THÔNG MINH
                             </div>
-                            <h1 className="mt-4 text-3xl font-bold leading-tight tracking-tight sm:text-4xl lg:text-5xl">
+                            <h1 className="mc-home-title mt-4 font-bold tracking-tight">
                                 Chăm sóc sức khỏe
                                 <span className="mt-2 block text-cyan-300">
                                     chủ động hơn.
@@ -512,7 +484,7 @@ export default function Home() {
                                 </Link>
                             </div>
                         </div>
-                        <div className="rounded-3xl border border-white/10 bg-white/5 p-5 shadow-xl backdrop-blur-sm sm:p-7">
+                        <div className="mc-home-summary rounded-3xl p-5 sm:p-7">
                             <div className="mb-6 flex items-center gap-4">
                                 <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-cyan-400/15 text-cyan-300">
                                     <svg className="h-8 w-8" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24" aria-hidden="true">
@@ -525,7 +497,7 @@ export default function Home() {
                                         {isPatient && user ? `Xin chào, ${user.fullName}` : 'MediCare Care'}
                                     </h2>
                                     <p className="mt-1 text-sm text-slate-300">
-                                        Sức khỏe của bạn, sự quan tâm của chúng tôi.
+                                        Theo dõi và quản lý lịch khám cá nhân.
                                     </p>
                                 </div>
                             </div>
@@ -625,7 +597,7 @@ export default function Home() {
                     {/* DOCTOR SEARCH */}
                     <form
                         onSubmit={handleSearch}
-                        className="mt-7 grid gap-4 rounded-2xl bg-white p-4 text-slate-900 shadow-xl md:grid-cols-[1fr_1.5fr_auto] md:items-end"
+                        className="mc-home-search mt-7 grid gap-4 rounded-2xl bg-white p-4 text-slate-900 shadow-xl md:grid-cols-[1fr_1.5fr_auto] md:items-end"
                     >
                         <div>
                             <label htmlFor="home-specialty" className="mb-2 block text-sm font-semibold text-slate-600">
@@ -686,45 +658,21 @@ export default function Home() {
                         </p>
                     </div>
                     <Link
-                        to={bookingPath}
+                        to="/specialties"
                         className="text-sm font-semibold text-blue-600 hover:underline"
                     >
                         Xem tất cả chuyên khoa &rarr;
                     </Link>
                 </div>
                 {specialtiesList.length > 0 ? (
-                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                        {specialtiesList.map((specialty) => (
-                            <Link
-                                key={specialty.id}
-                                to={`/patient?specialtyId=${encodeURIComponent(specialty.id)}`}
-                                className="group flex h-full flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition-all hover:-translate-y-1 hover:border-blue-200 hover:shadow-md"
-                            >
-                                <div className="mb-4 flex items-center justify-between gap-2">
-                                    <div className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-xl ${specialtyVisual(specialty.name).color}`}>
-                                        <svg className="h-7 w-7" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24" aria-hidden="true">
-                                            <path d={specialtyVisual(specialty.name).path} />
-                                        </svg>
-                                    </div>
-                                    {allDoctors !== null && (
-                                        <span className="text-xs font-medium text-slate-500">
-                                            {allDoctors.filter(
-                                                doc => String(doc.specialtyId) === String(specialty.id)
-                                            ).length} bác sĩ
-                                        </span>
-                                    )}
-                                </div>
-                                <h3 className="text-lg font-bold text-slate-900">
-                                    {specialty.name}
-                                </h3>
-                                <p className="mb-4 mt-2 text-sm leading-relaxed text-slate-500">
-                                    {specialty.description || 'Tra cứu bác sĩ và lịch khám.'}
-                                </p>
-                                <p className="mt-auto border-t border-slate-100 pt-4 text-sm font-semibold text-blue-600">
-                                    Xem bác sĩ &rarr;
-                                </p>
-                            </Link>
-                        ))}
+                    <div className="dd-specialty-grid">
+                        {specialtiesList.map(specialty => (
+    <SpecialtyCard
+        key={specialty.id}
+        specialty={specialty}
+        doctors={allDoctors}
+    />
+))}
                     </div>
                 ) : (
                     <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
@@ -748,42 +696,20 @@ export default function Home() {
                             </p>
                         </div>
                         <Link
-                            to={bookingPath}
+                            to="/doctors"
                             className="text-sm font-semibold text-blue-600 hover:underline"
                         >
                             Xem tất cả bác sĩ &rarr;
                         </Link>
                     </div>
                     {featuredDoctors.length > 0 ? (
-                        <div className="grid gap-5 md:grid-cols-3">
-                            {featuredDoctors.map((doc) => (
-                                <article
-                                    key={doc.id}
-                                    className="group flex flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition-all hover:border-blue-200 hover:shadow-lg"
-                                >
-                                    <div className="flex flex-1 items-start gap-4 pb-5">
-                                        <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-blue-100 to-cyan-50 text-xl font-bold text-blue-700">
-                                            {doc.fullName?.trim().split(/\s+/).pop()?.slice(0, 2).toUpperCase() || 'BS'}
-                                        </div>
-                                        <div className="min-w-0 flex-1">
-                                            <p className="text-xs font-semibold uppercase tracking-wide text-blue-600">
-                                                {doc.specialtyName}
-                                            </p>
-                                            <h3 className="mt-2 break-words text-lg font-bold leading-snug text-slate-900">
-                                                {doc.fullName}
-                                            </h3>
-                                            <p className="mt-1 text-sm text-slate-500">
-                                                {doc.degree || 'Bác sĩ'}
-                                            </p>
-                                        </div>
-                                    </div><Link
-                                        to={`/patient?doctorId=${encodeURIComponent(doc.id)}&specialtyId=${encodeURIComponent(doc.specialtyId)}`}
-                                        className="mt-auto rounded-xl bg-blue-600 px-4 py-3 text-center text-sm font-semibold text-white transition-colors hover:bg-blue-700"
-                                    >
-                                        Đặt lịch khám
-                                    </Link>
-                                </article>
-                            ))}
+                        <div className="dd-home-doctor-grid">
+                            {featuredDoctors.map(doc => (
+    <DoctorCard
+        key={doc.id}
+        doctor={doc}
+    />
+))}
                         </div>
                     ) : (
                         <div className="rounded-2xl border border-slate-200 bg-slate-50 p-8 text-center text-sm text-slate-500">

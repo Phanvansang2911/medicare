@@ -74,7 +74,7 @@ export default function Navbar() {
               <NavLink
                 key={item.to}
                 to={item.to}
-                end={item.to === '/'}
+                end={true}
                 onClick={() => setMenuOpen(false)}
                 className={({ isActive }) => `mc-nav__link ${isActive ? 'mc-nav__link--active' : ''}`}
               >

@@ -1,3 +1,4 @@
+import './styles/medicare-premium.css';
 import { lazy, Suspense } from 'react';
 import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
 import Navbar from './components/Navbar';
@@ -15,6 +16,21 @@ const AdminDashboard = lazy(() => import('./pages/AdminDashboard'));
 const ReceptionDashboard = lazy(() => import('./pages/ReceptionDashboard'));
 const DoctorQueueDashboard = lazy(() => import('./pages/DoctorQueueDashboard'));
 const AiAssistant = lazy(() => import('./pages/AiAssistant'));
+const DoctorDirectory = lazy(() =>
+    import('./pages/DoctorDiscovery').then(
+        module => ({ default: module.DoctorDirectory })
+    )
+);
+const DoctorDetail = lazy(() =>
+    import('./pages/DoctorDiscovery').then(
+        module => ({ default: module.DoctorDetail })
+    )
+);
+const SpecialtyList = lazy(() =>
+    import('./pages/DoctorDiscovery').then(
+        module => ({ default: module.SpecialtyList })
+    )
+);
 function App() {
   return (
     <Router>
@@ -60,7 +76,10 @@ function App() {
               <Route path="/ai-assistant" element={
                 <RoleGate role="PATIENT"><AiAssistant /></RoleGate>
               } />
-            </Routes>
+            <Route path="/specialties" element={<SpecialtyList />} />
+<Route path="/specialties/:id" element={<DoctorDirectory />} />
+<Route path="/doctors" element={<DoctorDirectory />} />
+<Route path="/doctors/:id" element={<DoctorDetail />} /></Routes>
           </Suspense>
         </main>
         <ClinicFooter />

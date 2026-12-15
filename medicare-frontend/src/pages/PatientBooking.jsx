@@ -132,7 +132,7 @@ export default function PatientBooking() {
     };
 
     return (
-        <div className="max-w-7xl mx-auto mt-8 p-4 mb-20">
+        <div className="mc-premium-page mc-booking-page max-w-7xl mx-auto mt-8 p-4 mb-20">
             <div className="text-lg text-gray-500 mb-6 flex items-center space-x-2">
                 <span className="hover:text-blue-600 cursor-pointer font-medium" onClick={() => navigate('/')}>Trang chủ</span>
                 <span>/</span>
@@ -140,12 +140,12 @@ export default function PatientBooking() {
             </div>
 
             <div className="bg-white rounded-3xl shadow-xl border border-gray-100 overflow-hidden">
-                <div className="bg-blue-600 p-8 text-white">
+                <div className="mc-booking-banner bg-blue-600 p-8 text-white">
                     <h1 className="text-3xl font-bold mb-2">Phiếu Đăng Ký Khám Bệnh</h1>
                     <p className="text-blue-100 text-lg">Vui lòng làm theo 5 bước dưới đây để hoàn tất đặt lịch.</p>
                 </div>
 
-                <div className="p-8 grid grid-cols-1 lg:grid-cols-12 gap-10">
+                <div className="mc-booking-form p-8 grid grid-cols-1 lg:grid-cols-12 gap-10">
                     {/* CỘT TRÁI: BƯỚC 1, 2, 3 */}
                     <div className="lg:col-span-5 space-y-8">
                         <div>

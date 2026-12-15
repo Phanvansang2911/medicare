@@ -83,8 +83,8 @@ export default function DoctorSchedule() {
 
     return (
         // Sử dụng w-full để tràn viền màn hình
-        <div className="w-full px-4 lg:px-8 xl:px-12 mt-8 mb-20">
-            <div className="mb-8">
+        <div className="mc-premium-page mc-operations-page w-full px-4 lg:px-8 xl:px-12 mt-8 mb-16">
+            <div className="mc-premium-heading mc-premium-heading-dark">
                 <h1 className="text-3xl font-extrabold text-gray-800">Quản lý Ca làm việc</h1>
                 <p className="text-gray-500 mt-2 text-lg">Thiết lập thời gian biểu để hệ thống tự động tạo các khung giờ khám.</p>
             </div>

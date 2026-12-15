@@ -1,3 +1,4 @@
+import AuthVisual from '../components/AuthVisual';
 import { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import axiosClient from '../api/axiosClient';
@@ -28,8 +29,10 @@ export default function Register() {
     };
 
     return (
-        <div className="min-h-[calc(100vh-64px)] flex items-center justify-center bg-gray-50 py-10 px-4">
-            <div className="bg-white p-8 rounded-2xl shadow-xl w-full max-w-2xl border border-gray-100">
+        <div className="mc-premium-page mc-auth-page">
+    <div className="mc-auth-layout">
+        <AuthVisual />
+            <div className="mc-auth-form bg-white">
                 <h2 className="text-3xl font-extrabold text-center text-gray-800 mb-2">Tạo tài khoản mới</h2>
                 <p className="text-center text-gray-500 mb-8">Tham gia MediCare để chăm sóc sức khỏe tốt hơn</p>
 
@@ -79,5 +82,6 @@ export default function Register() {
                 </p>
             </div>
         </div>
-    );
+    </div>
+);
 }

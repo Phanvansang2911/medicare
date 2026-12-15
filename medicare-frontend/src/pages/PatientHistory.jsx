@@ -100,10 +100,10 @@ export default function PatientHistory() {
     if (error) return <div className="text-center mt-20 text-red-500 font-bold">{error}</div>;
 
     return (
-        <div className="max-w-5xl mx-auto mt-10 p-4 mb-20">
+        <div className="mc-premium-page mc-history-page max-w-5xl mx-auto mt-8 p-4 mb-16">
 
             {/* HEADER */}
-            <div className="flex justify-between items-center mb-8 bg-white p-6 rounded-2xl shadow-sm border border-gray-100">
+            <div className="mc-premium-heading flex flex-wrap gap-4 justify-between items-center">
                 <div>
                     <h1 className="text-3xl font-bold text-gray-800">Lịch sử khám bệnh</h1>
                     <p className="text-gray-500 mt-1">Quản lý các lịch hẹn và kết quả khám của bạn.</p>
@@ -125,7 +125,7 @@ export default function PatientHistory() {
                         const allowAction = canModify(appt);
 
                         return (
-                            <div key={appt.id} className={`bg-white rounded-2xl shadow-sm border border-gray-100 border-l-8 ${statusInfo.border} p-6 flex flex-col md:flex-row justify-between items-start md:items-center transition-all hover:shadow-md`}>
+                            <div key={appt.id} className={`mc-history-card bg-white rounded-2xl shadow-sm border border-gray-100 border-l-8 ${statusInfo.border} p-6 flex flex-col md:flex-row justify-between items-start md:items-center transition-all hover:shadow-md`}>
 
                                 <div className="mb-4 md:mb-0">
                                     <div className="flex items-center space-x-4 mb-2">

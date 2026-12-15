@@ -61,8 +61,8 @@ export default function DoctorQueueDashboard() {
   };
 
   return (
-    <div className="max-w-7xl mx-auto p-4 md:p-8 space-y-6 mc-ops-dashboard">
-      <div className="bg-white border border-gray-100 shadow-sm rounded-3xl p-6 md:p-8 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+    <div className="max-w-7xl mx-auto p-4 md:p-8 space-y-6 mc-ops-dashboard mc-premium-page mc-operations-page">
+      <div className="mc-premium-heading flex flex-col md:flex-row md:items-center md:justify-between gap-4">
         <div>
           <p className="text-xs font-bold text-blue-700 uppercase tracking-widest mb-2">MediCare · Bác sĩ</p>
           <h1 className="text-3xl font-extrabold text-slate-800">Hàng đợi khám bệnh</h1>

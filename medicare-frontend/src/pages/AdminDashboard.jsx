@@ -103,11 +103,11 @@ export default function AdminDashboard() {
     );
 
     return (
-        <div className="min-h-[calc(100vh-64px)] bg-gray-50 py-10 px-4">
+        <div className="mc-premium-page mc-operations-page min-h-[calc(100vh-64px)] bg-[#F0F6FA] py-8 px-4">
             <div className="max-w-7xl mx-auto">
 
                 {/* HEADER */}
-                <div className="flex flex-col md:flex-row justify-between items-start md:items-end mb-8">
+                <div className="mc-premium-heading flex flex-col md:flex-row justify-between items-start md:items-end gap-4">
                     <div>
                         <h1 className="text-3xl font-extrabold text-gray-800">Bảng điều khiển Quản trị</h1>
                         <p className="text-gray-500 mt-2 text-lg">Quản lý toàn bộ hoạt động của phòng khám MediCare.</p>

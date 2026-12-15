@@ -64,8 +64,8 @@ export default function Profile() {
     if (error) return <div className="text-center mt-20 text-red-500">{error}</div>;
 
     return (
-        <div className="max-w-6xl mx-auto mt-10 p-4 mb-20">
-            <div className="mb-8">
+        <div className="mc-premium-page max-w-6xl mx-auto mt-8 p-4 mb-16">
+            <div className="mc-premium-heading mc-premium-heading-dark">
                 <h1 className="text-3xl font-bold text-gray-800">Hồ sơ cá nhân</h1>
                 <p className="text-gray-500 mt-2">Quản lý thông tin tài khoản và hồ sơ của bạn trên hệ thống MediCare.</p>
             </div>

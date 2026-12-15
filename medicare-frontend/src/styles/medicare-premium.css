@@ -1,0 +1,419 @@
+/* MEDICARE V2 - SHARED PREMIUM DESIGN SYSTEM */
+:root {
+    --mc-premium-navy: #10253f;
+    --mc-premium-blue: #1764e8;
+    --mc-premium-teal: #0d9488;
+    --mc-premium-bg: #f0f6fa;
+    --mc-premium-border: #dfe8ef;
+    --mc-premium-muted: #64748b;
+    --mc-premium-shadow: 0 8px 28px rgba(16,37,63,.055);
+}
+.mc-premium-page {
+    min-width: 0;
+    color: var(--mc-premium-navy);
+}
+.mc-premium-page h1,
+.mc-premium-page h2,
+.mc-premium-page h3 {
+    letter-spacing: -.025em;
+}
+.mc-premium-page h1 {
+    line-height: 1.25;
+}
+.mc-premium-page input:not([type="checkbox"]):not([type="radio"]),
+.mc-premium-page select,
+.mc-premium-page textarea {
+    max-width: 100%;
+    border-color: #d9e4ee;
+    border-radius: 12px;
+    transition: border-color .2s, box-shadow .2s;
+}
+.mc-premium-page input:focus,
+.mc-premium-page select:focus,
+.mc-premium-page textarea:focus {
+    border-color: #1764e8;
+    box-shadow: 0 0 0 3px rgba(23,100,232,.12);
+}
+.mc-premium-page button,
+.mc-premium-page a {
+    transition:
+        background-color .2s,
+        border-color .2s,
+        box-shadow .2s,
+        transform .2s;
+}
+.mc-premium-page button:focus-visible,
+.mc-premium-page a:focus-visible {
+    outline: 3px solid #60a5fa;
+    outline-offset: 3px;
+}
+.mc-premium-page button:disabled {
+    cursor: not-allowed;
+}
+.mc-premium-page button.bg-blue-600:not(:disabled),
+.mc-premium-page a.bg-blue-600 {
+    background: linear-gradient(115deg,#1764e8,#1256cf);
+    border-radius: 12px;
+    box-shadow: 0 5px 12px rgba(23,100,232,.12);
+}
+.mc-premium-page button.bg-blue-600:not(:disabled):hover,
+.mc-premium-page a.bg-blue-600:hover {
+    background: #114fc0;
+}
+.mc-premium-page .bg-white.rounded-2xl,
+.mc-premium-page .bg-white.rounded-3xl {
+    box-shadow: var(--mc-premium-shadow);
+    border-color: var(--mc-premium-border);
+}
+.mc-premium-page table {
+    border-collapse: separate;
+    border-spacing: 0;
+    width: 100%;
+    font-size: 14px;
+}
+.mc-premium-page thead {
+    background: #edf4fa;
+}
+.mc-premium-page thead th {
+    font-size: 12px;
+    font-weight: 700;
+    color: #38536e;
+    letter-spacing: .025em;
+}
+.mc-premium-page tbody td {
+    border-bottom: 1px solid #edf2f7;
+}
+.mc-premium-page tbody tr:hover {
+    background-color: #f7faff;
+}
+.mc-premium-page [role="alert"] {
+    border-radius: 12px;
+}
+/* SHARED PAGE HEADINGS */
+.mc-premium-heading {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    padding: 30px 32px;
+    margin-bottom: 26px;
+    border: 1px solid #dfe8ef;
+    border-radius: 22px;
+    background:
+        radial-gradient(
+            circle at 95% 0%,
+            rgba(23,100,232,.08),
+            transparent 42%
+        ),
+        #ffffff;
+    box-shadow: var(--mc-premium-shadow);
+}
+.mc-premium-heading::after {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    right: -70px;
+    top: -100px;
+    width: 260px;
+    height: 260px;
+    border: 1px solid rgba(23,100,232,.1);
+    border-radius: 50%;
+    pointer-events: none;
+}
+.mc-premium-heading h1 {
+    color: #10253f;
+}
+.mc-premium-heading-dark {
+    background:
+        radial-gradient(
+            circle at 95% 0%,
+            rgba(77,180,220,.22),
+            transparent 45%
+        ),
+        linear-gradient(115deg,#10253f,#173c68);
+    color: white;
+    border-color: transparent;
+}
+.mc-premium-heading-dark h1 {
+    color: #ffffff;
+}
+.mc-premium-heading-dark p {
+    color: #cbdceb;
+}
+/* AUTHENTICATION */
+.mc-auth-page {
+    min-height: 76vh;
+    display: grid;
+    place-items: center;
+    padding: 48px 24px;
+    background:
+        radial-gradient(
+            circle at 90% 15%,
+            #e3f3ff,
+            transparent 40%
+        ),
+        #f0f6fa;
+}
+.mc-auth-layout {
+    display: grid;
+    grid-template-columns: minmax(0,.85fr) minmax(0,1.15fr);
+    width: min(1040px,100%);
+    overflow: hidden;
+    border: 1px solid #dce7f0;
+    border-radius: 26px;
+    background: white;
+    box-shadow: 0 24px 65px rgba(16,37,63,.1);
+}
+.mc-auth-visual {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    padding: 44px;
+    color: #ffffff;
+    background:
+        radial-gradient(
+            circle at 100% 0%,
+            rgba(40,180,210,.25),
+            transparent 50%
+        ),
+        linear-gradient(145deg,#10253f,#173c68);
+}
+.mc-auth-visual::after {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    width: 420px;
+    height: 420px;
+    right: -210px;
+    bottom: -210px;
+    border-radius: 50%;
+    border: 1px solid rgba(255,255,255,.12);
+    box-shadow:
+        0 0 0 36px rgba(255,255,255,.025),
+        0 0 0 76px rgba(255,255,255,.02);
+}
+.mc-auth-mark {
+    display: grid;
+    place-items: center;
+    width: 64px;
+    height: 64px;
+    border-radius: 20px;
+    background: rgba(141,226,222,.14);
+    color: #8de2de;
+    margin-bottom: 28px;
+}
+.mc-auth-mark svg {
+    width: 34px;
+    height: 34px;
+}
+.mc-auth-visual h2 {
+    font-size: clamp(28px,3vw,39px);
+    font-weight: 750;
+    line-height: 1.25;
+}
+.mc-auth-visual p {
+    color: #cbdceb;
+    line-height: 1.75;
+    margin-top: 18px;
+    font-size: 14px;
+}
+.mc-auth-benefits {
+    display: grid;
+    gap: 14px;
+    margin-top: 28px;
+    color: #e2e8f0;
+    font-size: 13px;
+}
+.mc-auth-benefits span::before {
+    content: "+";
+    display: inline-grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    margin-right: 10px;
+    border-radius: 8px;
+    color: #8de2de;
+    background: rgba(141,226,222,.1);
+}
+.mc-auth-form {
+    width: 100%;
+    max-width: none;
+    border: 0;
+    border-radius: 0;
+    padding: 40px;
+    box-shadow: none;
+}
+.mc-auth-form input,
+.mc-auth-form select {
+    min-height: 46px;
+    background: #f8fafc;
+}
+.mc-auth-form button[type="submit"] {
+    min-height: 48px;
+    font-weight: 700;
+}
+/* PATIENT BOOKING */
+.mc-booking-page .mc-booking-banner {
+    padding: 28px 32px;
+    background:
+        radial-gradient(
+            circle at 90% 0%,
+            rgba(141,226,222,.2),
+            transparent 45%
+        ),
+        linear-gradient(115deg,#10253f,#173c68);
+}
+.mc-booking-page .mc-booking-form {
+    gap: 28px;
+    padding: 30px;
+}
+.mc-booking-page label > span.rounded-full {
+    background: #e6f0ff;
+    color: #1764e8;
+    border-radius: 12px;
+    font-size: 16px;
+}
+/* PATIENT HISTORY */
+.mc-history-page .mc-history-card {
+    border-radius: 18px;
+    transition:
+        box-shadow .2s,
+        transform .2s;
+}
+.mc-history-page .mc-history-card:hover {
+    box-shadow: 0 12px 35px rgba(16,37,63,.09);
+}
+/* OPERATIONAL WORKSPACES */
+.mc-operations-page .mc-ops-dashboard > div:first-child {
+    box-shadow: var(--mc-premium-shadow);
+    border-color: var(--mc-premium-border);
+}
+.mc-operations-page button {
+    font-weight: 600;
+}
+.mc-operations-page .overflow-x-auto {
+    max-width: 100%;
+    scrollbar-width: thin;
+    scrollbar-color: #c7d7e8 transparent;
+}
+.mc-operations-page .mc-stat-card {
+    position: relative;
+    overflow: hidden;
+    border-radius: 18px;
+    box-shadow: var(--mc-premium-shadow);
+}
+.mc-operations-page .mc-stat-card::after {
+    content: "";
+    position: absolute;
+    top: -24px;
+    right: -24px;
+    width: 85px;
+    height: 85px;
+    border-radius: 50%;
+    background: currentColor;
+    opacity: .035;
+    pointer-events: none;
+}
+/* AI ASSISTANT */
+.mc-ai__shell {
+    border-radius: 22px;
+    border-color: #dce7f0;
+    box-shadow: 0 14px 40px rgba(16,37,63,.075);
+}
+.mc-ai__toolbar {
+    background: linear-gradient(110deg,#f1f7fc,#eefaf9);
+}
+.mc-ai__agent-mark {
+    background: linear-gradient(145deg,#1764e8,#0d9488);
+}
+.mc-ai__suggestion {
+    transition: transform .2s, box-shadow .2s;
+}
+.mc-ai__suggestion:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--mc-premium-shadow);
+}
+.mc-ai__thread {
+    scrollbar-width: thin;
+    scrollbar-color: #c7d7e8 transparent;
+}
+/* SHARED NAVIGATION */
+.mc-header__main {
+    box-shadow: 0 5px 18px rgba(16,37,63,.035);
+}
+.mc-nav__link {
+    border-radius: 12px;
+    transition: background-color .2s,color .2s;
+}
+.mc-nav__link--active {
+    background-color: #e9f2ff;
+}
+/* RESPONSIVE */
+@media (max-width: 900px) {
+    .mc-auth-layout {
+        grid-template-columns: 1fr;
+        max-width: 680px;
+    }
+    .mc-auth-visual {
+        padding: 30px;
+    }
+    .mc-auth-benefits {
+        display: none;
+    }
+    .mc-auth-mark {
+        width: 46px;
+        height: 46px;
+        margin-bottom: 14px;
+    }
+    .mc-auth-mark svg {
+        width: 26px;
+        height: 26px;
+    }
+}
+@media (max-width: 640px) {
+    .mc-auth-page {
+        padding: 20px 12px;
+    }
+    .mc-auth-form {
+        padding: 24px 20px;
+    }
+    .mc-premium-heading,
+    .mc-booking-page .mc-booking-banner,
+    .mc-booking-page .mc-booking-form {
+        padding: 20px;
+    }
+    .mc-premium-heading {
+        flex-wrap: wrap;
+    }
+    .mc-premium-page h1 {
+        font-size: 26px;
+    }
+    .mc-history-card {
+        padding: 18px;
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    .mc-premium-page *,
+    .mc-ai__suggestion,
+    .mc-nav__link {
+        transition: none !important;
+        animation-duration: .01ms !important;
+    }
+}/* Premium workspace contrast correction */
+.mc-premium-page .mc-premium-heading-dark h1 {
+    color: #ffffff;
+}
+.mc-premium-page .mc-premium-heading-dark p {
+    color: #dce9f7 !important;
+}
+.mc-premium-page .mc-premium-heading-dark {
+    background:
+        radial-gradient(
+            circle at 95% 10%,
+            rgba(141,226,222,.15),
+            transparent 40%
+        ),
+        linear-gradient(115deg,#10253f,#1c476c);
+}

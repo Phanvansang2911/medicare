@@ -67,10 +67,10 @@ export default function DoctorDashboard() {
     };
 
     return (
-        <div className="max-w-7xl mx-auto mt-10 p-4 mb-20">
+        <div className="mc-premium-page mc-operations-page max-w-7xl mx-auto mt-8 p-4 mb-16">
 
             {/* HEADER */}
-            <div className="bg-white p-6 md:p-8 rounded-3xl shadow-sm border border-gray-100 mb-8 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+            <div className="mc-premium-heading flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
                 <div>
                     <h1 className="text-3xl font-extrabold text-gray-800">Quản lý Lịch hẹn</h1>
                     <p className="text-gray-500 mt-2">Xem và xử lý danh sách bệnh nhân đặt khám của bạn.</p>
