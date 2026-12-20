@@ -25,6 +25,8 @@ public class User {
 
     @Column(name = "password_hash", nullable = false)
     private String passwordHash;
+    @Column(name = "google_sub", unique = true, length = 255)
+    private String googleSub;
 
     @Column(name = "full_name", nullable = false)
     private String fullName;

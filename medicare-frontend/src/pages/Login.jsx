@@ -1,6 +1,7 @@
 import { notifyIdentityChanged } from '../utils/profileIdentity';
 import { toast } from '../utils/toast';
 import AuthVisual from '../components/AuthVisual';
+import GoogleSignIn from '../components/GoogleSignIn';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axiosClient from '../api/axiosClient';
@@ -12,6 +13,43 @@ export default function Login() {
     const [loading, setLoading] = useState(false);
     const navigate = useNavigate();
 
+    const handleGoogleLogin = async (idToken, proof) => {
+        if (loading) return;
+        setError('');
+        setLoading(true);
+        try {
+            const response = await axiosClient.post(
+                '/auth/google',
+                { idToken, proof }
+            );
+            const data = response.data;
+            if (!data.accessToken || data.user?.role !== 'PATIENT') {
+                throw new Error('Invalid authentication response');
+            }
+            localStorage.setItem('token', data.accessToken);
+            localStorage.setItem('user', JSON.stringify(data.user));
+            notifyIdentityChanged();
+            toast.auto(
+                `Đăng nhập thành công! Chào ${data.user.fullName}`
+            );
+            navigate('/', { replace: true });
+        } catch (err) {
+            const status = err.response?.status;
+            const messages = {
+                400: 'Thông tin đăng nhập Google không hợp lệ.',
+                401: 'Phiên đăng nhập Google không hợp lệ hoặc đã hết hạn.',
+                403: 'Tài khoản không được phép đăng nhập.',
+                409: 'Tài khoản bị trùng hoặc chưa thể liên kết. Vui lòng kiểm tra lại phương thức đăng nhập.',
+                503: 'Đăng nhập Google chưa được cấu hình.'
+            };
+            setError(
+                messages[status] ||
+                'Đăng nhập Google thất bại. Vui lòng thử lại.'
+            );
+        } finally {
+            setLoading(false);
+        }
+    };
     const handleLogin = async (e) => {
         e.preventDefault();
         setError('');
@@ -83,6 +121,13 @@ export default function Login() {
                         {loading ? 'Đang xử lý...' : 'Đăng nhập'}
                     </button>
                 </form>
+                <GoogleSignIn
+                    loading={loading}
+                    onCredential={handleGoogleLogin}
+                    onError={() => {
+                        setError('Không thể đăng nhập Google. Vui lòng thử lại.');
+                    }}
+                />
                 <p className="text-center text-sm text-gray-600 mt-4">
                     Chưa có tài khoản? <a href="/register" className="text-blue-600 hover:underline">Đăng ký ngay</a>
                 </p>
