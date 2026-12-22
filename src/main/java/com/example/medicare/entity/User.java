@@ -25,6 +25,9 @@ public class User {
 
     @Column(name = "password_hash", nullable = false)
     private String passwordHash;
+    @Builder.Default
+    @Column(name = "token_version", nullable = false)
+    private Long tokenVersion = 0L;
     @Column(name = "google_sub", unique = true, length = 255)
     private String googleSub;
 

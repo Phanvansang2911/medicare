@@ -65,15 +65,23 @@ public class AuthService {
 
     public AuthResponse login(LoginRequest req) {
         String email = req.email().trim().toLowerCase();
+        org.springframework.security.core.Authentication authentication;
         try {
-            authenticationManager.authenticate(
+            authentication = authenticationManager.authenticate(
                     new UsernamePasswordAuthenticationToken(email, req.password()));
         } catch (LockedException | DisabledException e) {
             throw new BusinessException(HttpStatus.FORBIDDEN, "Tài khoản đã bị khóa");
         } catch (AuthenticationException e) {
             throw new BusinessException(HttpStatus.UNAUTHORIZED, "Email hoặc mật khẩu không đúng");
         }
-        User user = userRepository.findByEmail(email).orElseThrow();
+        if (!(authentication.getPrincipal() instanceof
+                com.example.medicare.security.CustomUserDetails principal)) {
+            throw new BusinessException(
+                    HttpStatus.UNAUTHORIZED,
+                    "Invalid authentication principal."
+            );
+        }
+        User user = principal.getUser();
         return new AuthResponse(jwtService.generateToken(user), "Bearer",
                 jwtService.getExpirationSeconds(), UserResponse.from(user));
     }

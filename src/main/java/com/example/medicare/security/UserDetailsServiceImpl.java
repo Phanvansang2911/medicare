@@ -14,6 +14,12 @@ public class UserDetailsServiceImpl implements UserDetailsService {
 
     private final UserRepository userRepository;
 
+    public java.util.Optional<Long> getTokenVersionByEmail(
+            String email
+    ) {
+        return userRepository.findByEmail(email)
+                .map(User::getTokenVersion);
+    }
     @Override
     public UserDetails loadUserByUsername(String email) throws UsernameNotFoundException {
         User user = userRepository.findByEmail(email)
