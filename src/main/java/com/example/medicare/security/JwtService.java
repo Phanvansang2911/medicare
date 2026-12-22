@@ -32,6 +32,7 @@ public class JwtService {
         return Jwts.builder()
                 .subject(user.getEmail())
                 .claim("uid", user.getId())
+                .claim("ver", user.getTokenVersion())
                 .claim("role", user.getRole().name())
                 .issuedAt(Date.from(now))
                 .expiration(Date.from(now.plus(expirationMinutes, ChronoUnit.MINUTES)))
@@ -72,6 +73,26 @@ public class JwtService {
         }
     }
 
+    public Optional<Long> extractTokenVersion(String token) {
+        try {
+            Claims claims = parse(token);
+            // Legacy JWTs remain valid only for account version 0.
+            if (!claims.containsKey("ver")) {
+                return Optional.of(0L);
+            }
+            Object raw = claims.get("ver");
+            if (!(raw instanceof Integer)
+                    && !(raw instanceof Long)) {
+                return Optional.empty();
+            }
+            long version = ((Number) raw).longValue();
+            return version < 0
+                    ? Optional.empty()
+                    : Optional.of(version);
+        } catch (JwtException | IllegalArgumentException e) {
+            return Optional.empty();
+        }
+    }
     public long getExpirationSeconds() {
         return expirationMinutes * 60;
     }

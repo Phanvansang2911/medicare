@@ -64,6 +64,11 @@ class JwtAuthFilterTest {
     @Test
     void activeUserIsAuthenticated() throws Exception {
         prepareUser(UserStatus.ACTIVE);
+        when(jwtService.extractTokenVersion("test-token"))
+                .thenReturn(Optional.of(0L));
+        when(userDetailsService.getTokenVersionByEmail(
+                "patient@example.com"))
+                .thenReturn(Optional.of(0L));
         execute("Bearer test-token");
         var auth = SecurityContextHolder
                 .getContext()
@@ -121,4 +126,58 @@ class JwtAuthFilterTest {
                 userDetailsService
         );
     }
-}
+    @Test
+    void oldTokenVersionIsRejected() throws Exception {
+        prepareUser(UserStatus.ACTIVE);
+        when(jwtService.extractTokenVersion("test-token"))
+                .thenReturn(Optional.of(0L));
+        when(userDetailsService.getTokenVersionByEmail(
+                "patient@example.com"))
+                .thenReturn(Optional.of(1L));
+        execute("Bearer test-token");
+        assertNull(SecurityContextHolder
+                .getContext()
+                .getAuthentication());
+    }
+    @Test
+    void newTokenVersionIsAuthenticated() throws Exception {
+        prepareUser(UserStatus.ACTIVE);
+        when(jwtService.extractTokenVersion("test-token"))
+                .thenReturn(Optional.of(1L));
+        when(userDetailsService.getTokenVersionByEmail(
+                "patient@example.com"))
+                .thenReturn(Optional.of(1L));
+        execute("Bearer test-token");
+        var auth = SecurityContextHolder
+                .getContext()
+                .getAuthentication();
+        assertNotNull(auth);
+        assertTrue(auth.isAuthenticated());
+        assertEquals("patient@example.com", auth.getName());
+    }
+    @Test
+    void invalidTokenVersionIsRejected() throws Exception {
+        prepareUser(UserStatus.ACTIVE);
+        when(jwtService.extractTokenVersion("test-token"))
+                .thenReturn(Optional.empty());
+        when(userDetailsService.getTokenVersionByEmail(
+                "patient@example.com"))
+                .thenReturn(Optional.of(0L));
+        execute("Bearer test-token");
+        assertNull(SecurityContextHolder
+                .getContext()
+                .getAuthentication());
+    }
+    @Test
+    void missingUserTokenVersionIsRejected() throws Exception {
+        prepareUser(UserStatus.ACTIVE);
+        when(jwtService.extractTokenVersion("test-token"))
+                .thenReturn(Optional.of(0L));
+        when(userDetailsService.getTokenVersionByEmail(
+                "patient@example.com"))
+                .thenReturn(Optional.empty());
+        execute("Bearer test-token");
+        assertNull(SecurityContextHolder
+                .getContext()
+                .getAuthentication());
+    }}

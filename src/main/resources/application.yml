@@ -17,17 +17,21 @@ spring:
         format_sql: true
         dialect: org.hibernate.dialect.MySQLDialect
   mail:
-    host: sandbox.smtp.mailtrap.io
-    port: 2525
+    host: ${MAIL_HOST:smtp.gmail.com}
+    port: ${MAIL_PORT:587}
     username: ${MAIL_USERNAME:}
     password: ${MAIL_PASSWORD:}
+    test-connection: ${MAIL_TEST_CONNECTION:false}
     properties:
       mail:
         smtp:
           auth: true
           starttls:
             enable: true
-
+            required: true
+          connectiontimeout: 10000
+          timeout: 10000
+          writetimeout: 10000
 medicare:
   cors:
     allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173}

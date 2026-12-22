@@ -3,7 +3,7 @@ import { toast } from '../utils/toast';
 import AuthVisual from '../components/AuthVisual';
 import GoogleSignIn from '../components/GoogleSignIn';
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, Link } from 'react-router-dom';
 import axiosClient from '../api/axiosClient';
 
 export default function Login() {
@@ -112,6 +112,14 @@ export default function Login() {
                             className="w-full border border-gray-300 rounded px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
                             required
                         />
+                    </div>
+                    <div className="flex justify-end">
+                        <Link
+                            to="/forgot-password"
+                            className="text-sm font-semibold text-blue-600 hover:underline"
+                        >
+                            Quên mật khẩu?
+                        </Link>
                     </div>
                     <button
                         type="submit"

@@ -52,6 +52,15 @@ public class JwtAuthFilter extends OncePerRequestFilter {
                         || !userDetails.isCredentialsNonExpired()) {
                     return;
                 }
+                java.util.Optional<Long> jwtVersion =
+                        jwtService.extractTokenVersion(token);
+                java.util.Optional<Long> currentVersion =
+                        userDetailsService.getTokenVersionByEmail(email);
+                if (jwtVersion.isEmpty()
+                        || currentVersion.isEmpty()
+                        || !jwtVersion.get().equals(currentVersion.get())) {
+                    return;
+                }
                 UsernamePasswordAuthenticationToken auth =
                         new UsernamePasswordAuthenticationToken(
                                 userDetails, null, userDetails.getAuthorities());

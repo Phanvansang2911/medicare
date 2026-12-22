@@ -10,7 +10,10 @@ const axiosClient = axios.create({
 axiosClient.interceptors.request.use((config) => {
     if (
         config.url === '/auth/google' ||
-        config.url === '/auth/google/nonce'
+        config.url === '/auth/google/nonce' ||
+        config.url === '/auth/forgot-password' ||
+        config.url === '/auth/verify-otp' ||
+        config.url === '/auth/reset-password'
     ) {
         delete config.headers.Authorization;
         return config;
