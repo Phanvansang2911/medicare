@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react';
+import { useRef, useSyncExternalStore } from 'react';
 import AccountAvatar from './doctors/AccountAvatar';
 import {
     subscribeIdentity,
@@ -6,7 +6,7 @@ import {
     notifyIdentityChanged
 } from '../utils/profileIdentity';
 import { useState } from 'react';
-import { Link, NavLink, useNavigate } from 'react-router-dom';
+import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 
 function NavigationIcon({ name, size = 17 }) {
   const base = { width: size, height: size, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true };
@@ -34,12 +34,20 @@ const roleLabels = {
 
 export default function Navbar() {
   const navigate = useNavigate();
+  const { pathname } = useLocation();
   const [isMenuOpen, setMenuOpen] = useState(false);
+  const menuButton = useRef(null);
+  const nav = useRef(null);
   const userStr = useSyncExternalStore(subscribeIdentity, identitySnapshot);
   const user = (() => { try { return userStr ? JSON.parse(userStr) : null; } catch { return null; } })();
   const role = user?.role || 'GUEST';
 
-  const links = [{ to: '/', label: 'Tổng quan', icon: 'home' }];
+  const workspace = Boolean(user) && !['/login', '/register', '/forgot-password'].includes(pathname);
+  const links = [{ to: '/', label: user ? 'Tổng quan' : 'Trang chủ', icon: 'home' }];
+  if (!user) {
+    links.push({ to: '/doctors', label: 'Bác sĩ', icon: 'users' });
+    links.push({ to: '/specialties', label: 'Chuyên khoa', icon: 'calendar' });
+  }
   if (role === 'PATIENT') {
     links.push({ to: '/patient', label: 'Đặt lịch khám', icon: 'calendar' });
     links.push({ to: '/patient/history', label: 'Lịch sử khám', icon: 'history' });
@@ -66,25 +74,41 @@ export default function Navbar() {
     window.location.reload();
   };
 
+  const closeOnEscape = event => {
+    if (event.key === 'Escape' && isMenuOpen) {
+      setMenuOpen(false);
+      menuButton.current?.focus();
+    }
+  };
+  const toggleMenu = () => {
+    if (isMenuOpen) setMenuOpen(false);
+    else {
+      setMenuOpen(true);
+      requestAnimationFrame(() => nav.current?.querySelector('a')?.focus());
+    }
+  };
+
   return (
-    <header className={`mc-header mc-role-${role.toLowerCase()}`}>
+    <header className={`mc-header mc-role-${role.toLowerCase()}${workspace ? ' mc-header--workspace' : ''}`} onKeyDown={closeOnEscape}>
       <div className="mc-header__main">
         <div className="mc-header__inner">
           <Link to="/" className="mc-brand" onClick={() => setMenuOpen(false)} aria-label="MediCare - Trang chủ">
             <span className="mc-brand__mark" aria-hidden="true">
               <svg width="23" height="23" viewBox="0 0 24 24" fill="none"><path d="M12 4v16M4 12h16" stroke="white" strokeWidth="3.5" strokeLinecap="round" /></svg>
             </span>
-            <span className="mc-brand__copy"><strong>Medi<span>Care</span></strong><small>CLINIC MANAGEMENT</small></span>
+            <span className="mc-brand__copy"><strong>Medi<span>Care</span></strong></span>
           </Link>
 
-          <nav id="mc-nav-links" className={`mc-nav ${isMenuOpen ? 'mc-nav--open' : ''}`} aria-label="Điều hướng chính">
+          <nav id="mc-nav-links" ref={nav} className={`mc-nav ${isMenuOpen ? ' mc-nav--open' : ''}`} aria-label="Điều hướng chính">
+            {workspace && <span className="mc-nav-caption">{roleLabels[role]}</span>}
             {links.map((item) => (
               <NavLink
                 key={item.to}
                 to={item.to}
-                end={true}
+                end={!['/doctors', '/specialties'].includes(item.to)}
                 onClick={() => setMenuOpen(false)}
-                className={({ isActive }) => `mc-nav__link ${isActive ? 'mc-nav__link--active' : ''}`}
+                className={({ isActive }) => `mc-nav__link ${isActive || (item.to === '/patient/history' &&
+                  (pathname.startsWith('/patient/appointments/') || pathname === '/patient/payment/return')) ? 'mc-nav__link--active' : ''}`}
               >
                 <NavigationIcon name={item.icon} />
                 <span>{item.label}</span>
@@ -95,7 +119,7 @@ export default function Navbar() {
           <div className="mc-header__actions">
             {user ? (
               <>
-                <Link to="/profile" className="mc-account" title="Hồ sơ cá nhân" onClick={() => setMenuOpen(false)}>
+                <Link to="/profile" className="mc-account" aria-label="Hồ sơ cá nhân" onClick={() => setMenuOpen(false)}>
                   <span className="mc-account__avatar"><AccountAvatar user={user} /></span>
                   <span className="mc-account__copy"><strong>{user.fullName || 'Tài khoản MediCare'}</strong><small>{roleLabels[role] || role}</small></span>
                 </Link>
@@ -110,17 +134,11 @@ export default function Navbar() {
                 <Link to="/register" className="mc-register-link">Tạo tài khoản</Link>
               </div>
             )}
-            <button type="button" className="mc-menu-toggle" onClick={() => setMenuOpen((old) => !old)}
+            <button type="button" className="mc-menu-toggle" ref={menuButton} onClick={toggleMenu}
               aria-expanded={isMenuOpen} aria-controls="mc-nav-links" aria-label={isMenuOpen ? 'Đóng menu' : 'Mở menu'}>
               <NavigationIcon name={isMenuOpen ? 'close' : 'menu'} size={22} />
             </button>
           </div>
-        </div>
-      </div>
-      <div className="mc-context">
-        <div className="mc-context__inner">
-          <span className="mc-context__left"><span className="mc-context__dot" />MediCare V2 <span className="mc-context__slash">/</span> {role === 'GUEST' ? 'Cổng thông tin phòng khám' : `Không gian ${roleLabels[role]?.toLowerCase() || 'làm việc'}`}</span>
-          <span className="mc-context__right">Quản lý lịch hẹn · Tiếp nhận · Khám bệnh</span>
         </div>
       </div>
     </header>

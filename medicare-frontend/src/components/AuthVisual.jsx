@@ -1,3 +1,5 @@
+import clinicPhoto from '../assets/medicare-consultation.jpg';
+
 export default function AuthVisual() {
     return (
         <aside className="mc-auth-visual">
@@ -15,20 +17,10 @@ export default function AuthVisual() {
                     <path d="M3 12h5l2-4 4 8 2-4h5" />
                 </svg>
             </div>
-            <p className="font-bold uppercase tracking-widest">
-                MEDICARE HEALTHCARE
-            </p>
-            <h2 className="mt-4">
-                Sức khỏe trong tầm tay.
-            </h2>
-            <p>
-                Kết nối với đội ngũ bác sĩ và quản lý
-                lịch khám thuận tiện trên nền tảng MediCare.
-            </p>
-            <div className="mc-auth-benefits">
-                <span>Đặt lịch khám trực tuyến</span>
-                <span>Theo dõi lịch hẹn cá nhân</span>
-                <span>Trợ lý AI MediCare</span>
+            <img src={clinicPhoto} alt="" width="1536" height="1024" />
+            <div className="mc-auth-visual-copy">
+                <h2>Lịch khám trong tầm tay</h2>
+                <p>Đặt lịch và theo dõi lịch hẹn với MediCare.</p>
             </div>
         </aside>
     );

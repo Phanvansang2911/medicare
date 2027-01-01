@@ -55,6 +55,7 @@ export default function AiAssistant() {
   const [isSending, setIsSending] = useState(false);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const threadRef = useRef(null);
+  const questionRef = useRef(null);
   const controllerRef = useRef(null);
   const sequenceRef = useRef(0);
   const isLoggedIn = Boolean(localStorage.getItem('token'));
@@ -82,6 +83,11 @@ export default function AiAssistant() {
     setQuestion('');
     setConversationContext(null);
     setElapsedSeconds(0);
+    questionRef.current?.focus();
+  }
+  function selectQuestion(text) {
+    setQuestion(text);
+    questionRef.current?.focus();
   }
   async function sendQuestion(event) {
     event.preventDefault();
@@ -133,11 +139,10 @@ export default function AiAssistant() {
   return (
     <section className="mc-ai" aria-label="Trợ lý kiến thức y khoa MediCare">
       <div className="mc-ai__container">
-        <div className="mc-ai__heading">
-          <div className="mc-ai__eyebrow"><span className="mc-ai__eyebrow-dot" /> MEDICARE V2 / AI KNOWLEDGE</div>
-          <h1>Trợ lý thông minh <span>AI MediCare</span></h1>
+        <header className="mc-ai__heading">
+          <h1>Trợ lý <span>AI MediCare</span></h1>
           <p>Hỗ trợ sử dụng MediCare, hướng dẫn lịch khám và tra cứu kiến thức sức khỏe.</p>
-        </div>
+        </header>
 
         <div className="mc-ai__notice" role="note">
           <span className="mc-ai__notice-icon" aria-hidden="true">i</span>
@@ -151,10 +156,9 @@ export default function AiAssistant() {
           <div className="mc-ai__toolbar">
             <div className="mc-ai__agent">
               <span className="mc-ai__agent-mark" aria-hidden="true">✦</span>
-              <div><strong>AI MediCare Assistant</strong><small>Hỗ trợ hệ thống và kiến thức y khoa</small></div>
+              <div><strong>Hội thoại</strong></div>
             </div>
             <div className="flex items-center gap-3">
-              <span className="mc-ai__status"><span /> Hybrid AI · MediCare</span>
               <button
                 type="button"
                 className="mc-ai__suggestion"
@@ -166,12 +170,11 @@ export default function AiAssistant() {
             </div>
           </div>
 
-          <div className="mc-ai__thread" ref={threadRef} aria-label="Nội dung hội thoại" aria-live="polite">
+          <div className="mc-ai__thread" ref={threadRef} role="log" tabIndex={0} aria-label="Nội dung hội thoại">
             {messages.length === 0 && (
               <div className="mc-ai__empty">
-                <span className="mc-ai__empty-icon" aria-hidden="true">✦</span>
-                <h2>AI MediCare có thể giúp gì cho bạn?</h2>
-                <p>Khám phá kiến thức sức khỏe từ kho tài liệu tham khảo của MediCare. Nội dung đang trong giai đoạn thử nghiệm, chưa được chuyên gia y tế phê duyệt và không thay thế tư vấn của bác sĩ.</p>
+                <h2>Bạn muốn hỏi gì?</h2>
+                <p>Nội dung tra cứu sức khỏe đang trong giai đoạn thử nghiệm và chưa được chuyên gia y tế phê duyệt.</p>
                 {isLoggedIn && (
                   <div className="flex flex-wrap justify-center gap-2 mt-4">
                     {QUICK_QUESTIONS.map(item => (
@@ -179,7 +182,7 @@ export default function AiAssistant() {
                         key={item}
                         className="mc-ai__suggestion"
                         type="button"
-                        onClick={() => setQuestion(item)}
+                        onClick={() => selectQuestion(item)}
                       >
                         {item}
                       </button>
@@ -192,7 +195,7 @@ export default function AiAssistant() {
               <div key={item.id} className={`mc-ai__message mc-ai__message--${item.role}`}>
                 {item.role !== 'user' && <span className="mc-ai__message-avatar" aria-hidden="true">✦</span>}
                 <div className="mc-ai__bubble">
-                  <div className={item.role === 'assistant' ? 'mc-ai__answer mc-ai__answer--markdown' : 'mc-ai__answer'}>
+                  <div role={item.role === 'error' ? 'alert' : undefined} className={item.role === 'assistant' ? 'mc-ai__answer mc-ai__answer--markdown' : 'mc-ai__answer'}>
                     {item.role === 'assistant' ? (
                       <ReactMarkdown
                         remarkPlugins={[remarkGfm]}
@@ -208,7 +211,7 @@ export default function AiAssistant() {
                   </div>
                   {item.role === 'error' && item.retryQuestion && (
                     <button type="button" className="mc-ai__retry" disabled={isSending}
-                      onClick={() => setQuestion(item.retryQuestion)}>
+                      onClick={() => selectQuestion(item.retryQuestion)}>
                       Nhập lại câu hỏi
                     </button>
                   )}
@@ -253,7 +256,7 @@ export default function AiAssistant() {
                   {elapsedSeconds < 12 ? 'Đang xử lý câu hỏi...' :
                     elapsedSeconds < 25 ? 'Đang truy vấn dữ liệu và tổng hợp câu trả lời...' :
                       'Hệ thống đang phản hồi chậm...'}
-                  <span className="mc-ai__elapsed"> {elapsedSeconds}s</span>
+                  <span className="mc-ai__elapsed" aria-hidden="true"> {elapsedSeconds}s</span>
                 </div>
               </div>
             )}
@@ -269,7 +272,7 @@ export default function AiAssistant() {
               <label htmlFor="mc-ai-question" className="mc-ai__input-label">Câu hỏi của bạn</label>
               <div className="mc-ai__composer-row">
                 <textarea
-                  id="mc-ai-question"
+                  id="mc-ai-question" ref={questionRef} aria-describedby="mc-ai-input-help"
                   value={question}
                   onChange={event => setQuestion(event.target.value)}
                   onKeyDown={event => {
@@ -288,7 +291,7 @@ export default function AiAssistant() {
                 </button>
               </div>
               <div className="mc-ai__composer-footnote">
-                <span>Enter để gửi · Shift + Enter để xuống dòng</span>
+                <span id="mc-ai-input-help">Enter để gửi · Shift + Enter để xuống dòng</span>
                 <span>{question.length}/{MAX_QUESTION_LENGTH}</span>
               </div>
             </form>

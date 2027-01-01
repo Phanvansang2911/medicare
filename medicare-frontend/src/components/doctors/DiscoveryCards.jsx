@@ -15,6 +15,10 @@ export function DiscoveryIcon({ name, className = '' }) {
         arrow: 'M5 12h14m-6-6 6 6-6 6',
         search: 'M21 21l-6-6M10 3a7 7 0 1 0 0 14 7 7 0 0 0 0-14Z',
         stethoscope: 'M5 3v7a5 5 0 0 0 10 0V3M3 3h4M13 3h4M10 15v2a5 5 0 0 0 10 0v-3M20 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4Z',
+        heartPulse: 'M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8Z M3 12h5l2-3 3 6 2-3h6',
+        eye: 'M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6-10-6-10-6Zm13 0a3 3 0 1 0-6 0 3 3 0 0 0 6 0Z',
+        bone: 'm8 9 8 6a2.6 2.6 0 1 1 3 3 2.6 2.6 0 1 1-4 2L7 14a2.6 2.6 0 1 1-3-3 2.6 2.6 0 1 1 4-2Z',
+        tooth: 'M5 9c0-4 2-6 5-5l2 1 2-1c3-1 5 1 5 5 0 4-1 11-4 11-2 0-1-6-3-6s-1 6-3 6C6 20 5 13 5 9Z',
         baby: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM9 11h.01M15 11h.01M9 15q3 3 6 0M12 3q5 0 2 5',
         shield: 'M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11ZM12 8v8M8 12h8',
         ear: 'M6 9a6 6 0 1 1 12 0c0 5-5 6-5 10a3 3 0 0 1-6 0M9 9a3 3 0 0 1 6 0c0 2-3 3-3 5'
@@ -29,6 +33,7 @@ export function DiscoveryIcon({ name, className = '' }) {
             strokeLinecap="round"
             strokeLinejoin="round"
             aria-hidden="true"
+            data-icon={name}
         >
             <path d={paths[name] || paths.shield} />
         </svg>
@@ -36,6 +41,7 @@ export function DiscoveryIcon({ name, className = '' }) {
 }
 function specialtyVisual(name) {
     const q = normalize(name);
+    if (q.includes('tim mach')) return { theme: 'rose', icon: 'heartPulse' };
     if (q.includes('nhi khoa')) {
         return { theme: 'teal', icon: 'baby' };
     }
@@ -45,6 +51,9 @@ function specialtyVisual(name) {
     if (q.includes('tai mui hong')) {
         return { theme: 'amber', icon: 'ear' };
     }
+    if (q.includes('mat')) return { theme: 'teal', icon: 'eye' };
+    if (/xuong|chan thuong/.test(q)) return { theme: 'amber', icon: 'bone' };
+    if (/rang|nha khoa/.test(q)) return { theme: 'blue', icon: 'tooth' };
     return { theme: 'blue', icon: 'stethoscope' };
 }
 export function DoctorAvatar({ doctor, large = false }) {
@@ -129,36 +138,16 @@ export function DoctorCard({ doctor }) {
     );
 }
 
-export function SpecialtyCard({ specialty: s, doctors = [] }) {
+export function SpecialtyCard({ specialty, doctors, heading: Heading = 'h3' }) {
+    const { theme, icon } = specialtyVisual(specialty.name);
+    const count = doctors?.filter(doctor => String(doctor.specialtyId) === String(specialty.id)).length;
     return (
-        <Link
-
-                                to={`/specialties/${s.id}`}
-                                className={"dd-specialty-card"}
-                            >
-                                <div className={`dd-specialty-visual dd-theme-${specialtyVisual(s.name).theme}`}>
-                                    <span className="dd-specialty-orbit" />
-                                    <div className="dd-specialty-symbol">
-                                        <DiscoveryIcon
-                                            name={specialtyVisual(s.name).icon}
-                                        />
-                                    </div>
-                                    <span className="dd-specialty-open">
-                                        <DiscoveryIcon name="arrow" />
-                                    </span>
-                                </div>
-                                <h2 className="dd-specialty-name">{s.name}</h2>
-                                <p className="mt-3 flex-1 text-sm leading-relaxed text-slate-500">
-                                    {s.description || 'Khám và chăm sóc sức khỏe.'}
-                                </p>
-                                <p className="mt-4 text-sm font-semibold text-slate-600">
-                                    {doctors == null ? "..." : doctors.filter(
-                                        d => String(d.specialtyId) === String(s.id)
-                                    ).length} bác sĩ
-                                </p>
-                                <p className="mt-4 border-t border-slate-100 pt-4 text-sm font-bold text-blue-600">
-                                    Khám phá chuyên khoa &rarr;
-                                </p>
-                            </Link>
+        <Link to={`/specialties/${specialty.id}`} className="dd-specialty-card" aria-label={`Khám phá chuyên khoa ${specialty.name}`}>
+            <div className={`dd-specialty-symbol dd-theme-${theme}`}><DiscoveryIcon name={icon} /></div>
+            <Heading className="dd-specialty-name">{specialty.name}</Heading>
+            <p className="dd-specialty-description">{specialty.description || 'Khám và chăm sóc sức khỏe.'}</p>
+            <p className="dd-specialty-count">{count == null ? 'Chưa có số liệu bác sĩ' : `${count} bác sĩ`}</p>
+            <span className="dd-specialty-cta">Khám phá chuyên khoa <DiscoveryIcon name="arrow" /></span>
+        </Link>
     );
 }

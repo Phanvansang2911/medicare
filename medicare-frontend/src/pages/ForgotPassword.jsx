@@ -222,7 +222,7 @@ export default function ForgotPassword() {
             <div className="mc-auth-layout">
                 <AuthVisual />
                 <div className="mc-auth-form bg-white">
-                    <h1 className="text-2xl font-bold text-center text-gray-800 mb-2">
+                    <h1 className="mc-auth-title mb-2">
                         {step === 1 && 'Quên mật khẩu'}
                         {step === 2 && 'Xác thực OTP'}
                         {step === 3 && 'Đặt lại mật khẩu'}

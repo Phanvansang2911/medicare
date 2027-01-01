@@ -1,62 +1,51 @@
 import { useState, useEffect, useCallback } from 'react';
 import axiosClient from '../api/axiosClient';
+import { ClinicEmptyState, ClinicNotice, ConfirmDialog, PageSkeleton, StatusBadge } from '../components/ClinicUI';
+import { toast } from '../utils/toast';
 
 export default function DoctorDashboard() {
     const [appointments, setAppointments] = useState([]);
     const [date, setDate] = useState(new Date().toISOString().split('T')[0]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
+    const [actionPending, setActionPending] = useState(false);
+    const [confirmation, setConfirmation] = useState(null);
 
-    const fetchAppointments = useCallback(() => {
-        axiosClient.get(`/doctor/appointments?date=${date}`)
-            .then(res => setAppointments(res.data || []))
-            .catch(err => {
-                console.error("Lỗi tải lịch hẹn:", err);
-                setError("Không thể tải dữ liệu. Vui lòng thử lại!");
+    const fetchAppointments = useCallback((signal) => {
+        return axiosClient.get('/doctor/appointments', { params: { date }, signal })
+            .then(res => {
+                if (signal?.aborted) return;
+                setAppointments((res.data || []).filter(appointment => appointment.status !== 'PENDING_PAYMENT'));
+                setError('');
             })
-            .finally(() => setLoading(false));
+            .catch(() => { if (!signal?.aborted) setError('Không thể tải lịch hẹn. Vui lòng thử lại.'); })
+            .finally(() => { if (!signal?.aborted) setLoading(false); });
     }, [date]);
 
     useEffect(() => {
-        fetchAppointments();
+        const controller = new AbortController();
+        fetchAppointments(controller.signal);
+        return () => controller.abort();
     }, [fetchAppointments]);
 
-    const handleAction = async (id, action, extraData = null) => {
+    const handleAction = async (id, action, payload = {}) => {
+        if (actionPending) return;
+        setConfirmation(null);
+        setActionPending(true);
         try {
-            let url = `/doctor/appointments/${id}/${action}`;
-            let payload = extraData ? extraData : {};
-
-            await axiosClient.patch(url, payload);
-            alert('Thao tác thành công!');
+            await axiosClient.patch(`/doctor/appointments/${id}/${action}`, payload);
+            toast.success('Đã cập nhật lịch hẹn.');
             setLoading(true);
             setError('');
-            fetchAppointments();
+            await fetchAppointments();
         } catch (err) {
-            alert(err.response?.data?.message || 'Có lỗi xảy ra!');
+            toast.error(err.response?.data?.message || 'Không thể cập nhật lịch hẹn.');
+        } finally {
+            setActionPending(false);
         }
     };
 
     const formatTime = (timeStr) => timeStr ? timeStr.substring(0, 5) : '';
-
-    const getStatusBadge = (status) => {
-        switch (status) {
-            case 'PENDING':
-                return <span className="bg-yellow-100 text-yellow-700 border border-yellow-200 px-3 py-1.5 rounded-lg text-xs font-bold flex items-center w-max"><span className="w-2 h-2 rounded-full bg-yellow-500 mr-2"></span>Chờ xác nhận</span>;
-            case 'CONFIRMED':
-                return <span className="bg-blue-100 text-blue-700 border border-blue-200 px-3 py-1.5 rounded-lg text-xs font-bold flex items-center w-max"><span className="w-2 h-2 rounded-full bg-blue-500 mr-2"></span>Đã xác nhận</span>;
-            case 'ARRIVED':
-                return <span className="bg-cyan-100 text-cyan-700 border border-cyan-200 px-3 py-1.5 rounded-lg text-xs font-bold flex items-center w-max"><span className="w-2 h-2 rounded-full bg-cyan-500 mr-2 animate-pulse"></span>Đã đến</span>;
-            case 'COMPLETED':
-                return <span className="bg-green-100 text-green-700 border border-green-200 px-3 py-1.5 rounded-lg text-xs font-bold flex items-center w-max"><span className="w-2 h-2 rounded-full bg-green-500 mr-2"></span>Hoàn thành</span>;
-            case 'NO_SHOW':
-                return <span className="bg-gray-100 text-gray-700 border border-gray-300 px-3 py-1.5 rounded-lg text-xs font-bold flex items-center w-max"><span className="w-2 h-2 rounded-full bg-gray-500 mr-2"></span>Vắng mặt</span>;
-            case 'CANCELLED':
-            case 'REJECTED':
-                return <span className="bg-red-100 text-red-700 border border-red-200 px-3 py-1.5 rounded-lg text-xs font-bold flex items-center w-max"><span className="w-2 h-2 rounded-full bg-red-500 mr-2"></span>Đã hủy</span>;
-            default:
-                return <span className="bg-gray-100 text-gray-700 border border-gray-200 px-3 py-1.5 rounded-lg text-xs font-bold">{status}</span>;
-        }
-    };
 
     // Hàm kiểm tra xem đã quá giờ khám 15 phút chưa (để bật nút Vắng mặt)
     const canMarkNoShow = (slotDate, startTime) => {
@@ -76,38 +65,33 @@ export default function DoctorDashboard() {
                     <p className="text-gray-500 mt-2">Xem và xử lý danh sách bệnh nhân đặt khám của bạn.</p>
                 </div>
 
-                <div className="flex items-center space-x-3 bg-gray-50 p-2 rounded-2xl border border-gray-200">
-                    <label className="text-sm font-bold text-gray-600 pl-2">Ngày xem:</label>
+                <div className="flex flex-wrap items-center gap-3">
+                    <label htmlFor="doctor-appointment-date" className="text-sm font-bold text-gray-600 pl-2">Ngày xem</label>
                     <input
+                        id="doctor-appointment-date"
                         type="date"
                         value={date}
-                        onChange={(e) => { setLoading(true); setError(''); setDate(e.target.value); }}
+                        disabled={actionPending}
+                        onChange={(e) => { if (e.target.value) { setLoading(true); setError(''); setDate(e.target.value); } }}
                         className="border-none bg-white rounded-xl px-4 py-2 outline-none focus:ring-2 focus:ring-blue-500 font-semibold text-gray-800 shadow-sm cursor-pointer"
                     />
                 </div>
             </div>
 
-            {error && <div className="bg-red-50 text-red-600 p-4 rounded-xl mb-6 font-medium">{error}</div>}
+            {error && <ClinicNotice tone="error">{error} <button type="button" className="underline" onClick={() => { setLoading(true); setError(''); fetchAppointments(); }}>Thử lại</button></ClinicNotice>}
 
             {/* TABLE DANH SÁCH */}
             {loading ? (
-                <div className="flex flex-col items-center justify-center py-20 bg-white rounded-3xl border border-gray-100 shadow-sm">
-                    <div className="animate-spin rounded-full h-10 w-10 border-b-4 border-blue-600 mb-4"></div>
-                    <p className="text-blue-500 font-medium">Đang tải dữ liệu...</p>
-                </div>
-            ) : appointments.length === 0 ? (
-                <div className="bg-white rounded-3xl shadow-sm border border-gray-100 p-16 text-center">
-                    <svg className="w-20 h-20 text-gray-300 mx-auto mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
-                    <h3 className="text-xl font-bold text-gray-600 mb-2">Không có lịch hẹn nào</h3>
-                    <p className="text-gray-400">Bạn không có bệnh nhân nào đặt lịch trong ngày này.</p>
-                </div>
+                <PageSkeleton label="Đang tải lịch hẹn…" />
+            ) : error ? null : appointments.length === 0 ? (
+                <ClinicEmptyState title="Không có lịch hẹn trong ngày này." />
             ) : (
                 <div className="bg-white rounded-3xl shadow-lg border border-gray-100 overflow-hidden">
-                    <div className="overflow-x-auto">
-                        <table className="w-full text-left border-collapse">
+                    <div className="overflow-x-auto" role="region" tabIndex={0} aria-label="Lịch hẹn bác sĩ">
+                        <table className="mc-ops-table w-full text-left border-collapse">
                             <thead>
                             <tr className="bg-gray-50 border-b border-gray-100 text-gray-500 text-sm tracking-wider uppercase">
-                                <th className="p-5 font-bold">Giờ khám</th>
+                                <th className="p-5 font-bold mc-table-time">Giờ khám</th>
                                 <th className="p-5 font-bold">Bệnh nhân</th>
                                 <th className="p-5 font-bold">Lý do khám</th>
                                 <th className="p-5 font-bold">Trạng thái</th>
@@ -119,7 +103,7 @@ export default function DoctorDashboard() {
                                 <tr key={appt.id} className="hover:bg-blue-50/50 transition-colors group">
 
                                     {/* Cột giờ */}
-                                    <td className="p-5">
+                                    <td className="p-5 mc-table-time">
                                         <div className="font-extrabold text-blue-600 text-lg">
                                             {formatTime(appt.startTime)}
                                         </div>
@@ -131,7 +115,7 @@ export default function DoctorDashboard() {
                                     {/* Cột bệnh nhân */}
                                     <td className="p-5">
                                         <div className="flex items-center space-x-3">
-                                            <div className="w-10 h-10 rounded-full bg-gradient-to-br from-cyan-400 to-blue-500 text-white flex items-center justify-center font-bold text-lg shadow-sm">
+                                            <div className="w-10 h-10 shrink-0 rounded-full bg-blue-100 text-blue-700 flex items-center justify-center font-bold text-lg">
                                                 {appt.patientName ? appt.patientName.charAt(0).toUpperCase() : 'B'}
                                             </div>
                                             <div>
@@ -153,14 +137,15 @@ export default function DoctorDashboard() {
 
                                     {/* Cột trạng thái */}
                                     <td className="p-5">
-                                        {getStatusBadge(appt.status)}
+                                        <StatusBadge status={appt.status} />
                                     </td>
 
                                     {/* Cột thao tác */}
                                     <td className="p-5 text-right">
                                         {appt.status === 'PENDING' && (
-                                            <div className="flex justify-end space-x-2">
+                                            <div className="flex flex-wrap justify-end gap-2">
                                                 <button
+                                                    disabled={actionPending}
                                                     onClick={() => handleAction(appt.id, 'confirm')}
                                                     className="bg-blue-600 text-white px-4 py-2 rounded-xl text-sm font-bold shadow-md shadow-blue-200 hover:bg-blue-700 hover:-translate-y-0.5 transition-all flex items-center"
                                                 >
@@ -168,10 +153,8 @@ export default function DoctorDashboard() {
                                                     Xác nhận
                                                 </button>
                                                 <button
-                                                    onClick={() => {
-                                                        const reason = prompt('Nhập lý do từ chối:');
-                                                        if (reason) handleAction(appt.id, 'reject', { reason });
-                                                    }}
+                                                    disabled={actionPending}
+                                                    onClick={() => setConfirmation({ id: appt.id, action: 'reject', patient: appt.patientName })}
                                                     className="bg-white text-red-500 border border-red-200 px-4 py-2 rounded-xl text-sm font-bold hover:bg-red-50 hover:border-red-300 transition-all flex items-center"
                                                 >
                                                     Từ chối
@@ -180,8 +163,9 @@ export default function DoctorDashboard() {
                                         )}
 
                                         {appt.status === 'CONFIRMED' && (
-                                            <div className="flex justify-end space-x-2">
+                                            <div className="flex flex-wrap justify-end gap-2">
                                                 <button
+                                                    disabled={actionPending}
                                                     onClick={() => handleAction(appt.id, 'check-in')}
                                                     className="bg-green-500 text-white px-4 py-2.5 rounded-xl text-sm font-bold shadow-md shadow-green-200 hover:bg-green-600 hover:-translate-y-0.5 transition-all flex items-center ml-auto"
                                                 >
@@ -191,12 +175,8 @@ export default function DoctorDashboard() {
 
                                                 {/* NÚT VẮNG MẶT (Chỉ sáng lên khi quá 15 phút) */}
                                                 <button
-                                                    onClick={() => {
-                                                        if(window.confirm('Bạn có chắc chắn bệnh nhân này vắng mặt?')) {
-                                                            handleAction(appt.id, 'no-show');
-                                                        }
-                                                    }}
-                                                    disabled={!canMarkNoShow(appt.slotDate, appt.startTime)}
+                                                    onClick={() => setConfirmation({ id: appt.id, action: 'no-show', patient: appt.patientName })}
+                                                    disabled={actionPending || !canMarkNoShow(appt.slotDate, appt.startTime)}
                                                     className={`px-4 py-2.5 rounded-xl text-sm font-bold border transition-all flex items-center ${
                                                         canMarkNoShow(appt.slotDate, appt.startTime)
                                                             ? 'bg-orange-50 text-orange-600 border-orange-200 hover:bg-orange-100 hover:shadow-md'
@@ -230,6 +210,12 @@ export default function DoctorDashboard() {
                     </div>
                 </div>
             )}
+            {confirmation && <ConfirmDialog
+                title={confirmation.action === 'reject' ? 'Từ chối lịch hẹn' : 'Đánh dấu vắng mặt'}
+                description={`Lịch hẹn của ${confirmation.patient}.`}
+                reasonLabel={confirmation.action === 'reject' ? 'Lý do từ chối' : undefined}
+                danger onClose={() => setConfirmation(null)}
+                onConfirm={reason => handleAction(confirmation.id, confirmation.action, reason ? { reason } : {})} />}
         </div>
     );
 }

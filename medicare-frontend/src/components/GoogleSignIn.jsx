@@ -18,7 +18,7 @@ export default function GoogleSignIn({
         axiosClient.post(
             '/auth/google/nonce',
             {},
-            { signal: controller.signal }
+            { signal: controller.signal, timeout: 12000 }
         ).then(({ data }) => {
             if (!active) return;
             if (!data.nonce || !data.proof) {
@@ -49,20 +49,17 @@ export default function GoogleSignIn({
         setFailed(false);
         setAttempt(value => value + 1);
     };
-    if (!clientId) return null;
     return (
-        <div className="mt-5">
-            <div className="flex items-center gap-3 mb-4">
-                <div className="flex-1 border-t border-gray-200" />
-                <span className="text-sm text-gray-500">Hoặc</span>
-                <div className="flex-1 border-t border-gray-200" />
-            </div>
-            {failed ? (
+        <div className="mc-google-sign-in">
+            <div className="mc-auth-divider">hoặc</div>
+            {!clientId ? (
+                <p role="status" className="mc-google-unavailable">Đăng nhập Google chưa được cấu hình.</p>
+            ) : failed ? (
                 <button
                     type="button"
                     disabled={loading}
                     onClick={refreshChallenge}
-                    className="w-full border rounded-lg px-4 py-2 text-sm text-blue-600"
+                    className="mc-button mc-button--secondary w-full"
                 >
                     Tải lại phiên đăng nhập Google
                 </button>
@@ -73,7 +70,10 @@ export default function GoogleSignIn({
                     }`}
                     aria-busy={loading}
                 >
-                    <GoogleOAuthProvider clientId={clientId}>
+                    <GoogleOAuthProvider clientId={clientId} onScriptLoadError={() => {
+                        setChallenge(null);
+                        setFailed(true);
+                    }}>
                         <GoogleLogin
                             key={challenge.nonce}
                             nonce={challenge.nonce}
@@ -97,20 +97,20 @@ export default function GoogleSignIn({
                             }}
                             theme="outline"
                             size="large"
-                            text="signin_with"
+                            text="continue_with"
                             shape="rectangular"
                             locale="vi"
                         />
                     </GoogleOAuthProvider>
                 </div>
             ) : (
-                <p className="text-center text-sm text-gray-500">
+                <p role="status" className="text-center text-sm text-gray-500">
                     Đang chuẩn bị đăng nhập Google...
                 </p>
             )}
-            <p className="mt-3 text-center text-xs text-gray-500">
+            {clientId && <p className="mt-3 text-center text-xs text-gray-500">
                 Dành cho tài khoản bệnh nhân.
-            </p>
+            </p>}
         </div>
     );
 }

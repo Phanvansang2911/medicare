@@ -1,12 +1,21 @@
-import { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useState, useEffect, useRef } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import axiosClient from '../api/axiosClient';
+import DepositStatus from '../components/DepositStatus';
+import { paymentPath } from '../utils/deposit';
+import { CancellationDialog, ClinicDialog, ClinicEmptyState, ClinicNotice, PageSkeleton, StatusBadge } from '../components/ClinicUI';
+import { toast } from '../utils/toast';
 
 export default function PatientHistory() {
     const [appointments, setAppointments] = useState([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
     const navigate = useNavigate();
+    const [details, setDetails] = useState({});
+    const [saving, setSaving] = useState(false);
+    const [cancelId, setCancelId] = useState(null);
+    const [actionError, setActionError] = useState('');
+    const mutation = useRef(false);
 
     // State cho Modal đổi lịch
     const [isModalOpen, setIsModalOpen] = useState(false);
@@ -16,16 +25,36 @@ export default function PatientHistory() {
     const [selectedNewSlot, setSelectedNewSlot] = useState(null);
     const [modalLoading, setModalLoading] = useState(false);
 
-    const fetchHistory = () => {
-        axiosClient.get('/appointments/me?page=0&size=50')
-            .then(res => setAppointments(res.data.content || []))
-            .catch(() => setError('Không thể tải lịch sử. Vui lòng thử lại sau.'))
-            .finally(() => setLoading(false));
+    const fetchHistory = (signal) => {
+        axiosClient.get('/appointments/me?page=0&size=50', { timeout: 12000, signal })
+            .then(res => {
+                if (signal?.aborted) return;
+                setDetails({});
+                setAppointments(res.data.content || []);
+                setError('');
+            })
+            .catch(() => { if (!signal?.aborted) setError('Không thể tải lịch sử. Vui lòng thử lại sau.'); })
+            .finally(() => { if (!signal?.aborted) setLoading(false); });
     };
 
     useEffect(() => {
-        fetchHistory();
+        const controller = new AbortController();
+        fetchHistory(controller.signal);
+        return () => controller.abort();
     }, []);
+
+    useEffect(() => {
+        const controller = new AbortController();
+        Promise.all(appointments.filter(appointment => appointment.deposit).map(async appointment => {
+            try {
+                const { data } = await axiosClient.get(`/appointments/${appointment.id}/deposit`, {
+                    signal: controller.signal, timeout: 12000
+                });
+                return [appointment.id, data];
+            } catch { return [appointment.id, null]; }
+        })).then(entries => { if (!controller.signal.aborted) setDetails(Object.fromEntries(entries)); });
+        return () => controller.abort();
+    }, [appointments]);
 
     // Hàm kiểm tra xem có được phép Hủy/Đổi không (còn > 2 tiếng)
     const canModify = (appt) => {
@@ -36,20 +65,27 @@ export default function PatientHistory() {
         return diffInHours >= 2; // Trả về true nếu còn >= 2 tiếng
     };
 
-    const handleCancel = async (id) => {
-        const reason = prompt('Nhập lý do hủy lịch:');
-        if (!reason) return;
+    const handleCancel = async (reason) => {
+        if (mutation.current || cancelId == null) return;
+        mutation.current = true;
+        setSaving(true);
+        setActionError('');
         try {
-            await axiosClient.patch(`/appointments/${id}/cancel`, { reason });
-            alert('Đã hủy lịch thành công!');
+            await axiosClient.patch(`/appointments/${cancelId}/cancel`, { reason }, { timeout: 12000 });
+            setCancelId(null);
+            toast.success('Đã hủy lịch thành công!');
             fetchHistory();
         } catch (err) {
-            alert(err.response?.data?.message || 'Không thể hủy lịch này!');
+            setActionError(err.response?.data?.message || 'Không thể hủy lịch này!');
+        } finally {
+            mutation.current = false;
+            setSaving(false);
         }
     };
 
     // Mở Modal đổi lịch
     const openRescheduleModal = (appt) => {
+        setActionError('');
         setCurrentAppt(appt);
         setNewDate(new Date().toISOString().split('T')[0]);
         setNewSlots([]);
@@ -70,34 +106,28 @@ export default function PatientHistory() {
 
     // Xác nhận đổi lịch
     const handleReschedule = async () => {
-        if (!selectedNewSlot) return alert('Vui lòng chọn khung giờ mới!');
+        if (mutation.current) return;
+        if (!selectedNewSlot) return;
+        mutation.current = true;
+        setSaving(true);
+        setActionError('');
         try {
             await axiosClient.patch(`/appointments/${currentAppt.id}/reschedule`, {
                 newSlotId: selectedNewSlot.id
-            });
-            alert('Đổi lịch thành công! Vui lòng chờ bác sĩ xác nhận lại.');
+            }, { timeout: 12000 });
+            toast.success('Đổi lịch thành công! Vui lòng chờ bác sĩ xác nhận lại.');
             setIsModalOpen(false);
             fetchHistory();
         } catch (err) {
-            alert(err.response?.data?.message || 'Lỗi khi đổi lịch!');
+            setActionError(err.response?.data?.message || 'Lỗi khi đổi lịch!');
+        } finally {
+            mutation.current = false;
+            setSaving(false);
         }
     };
 
-    const getStatusInfo = (status) => {
-        switch (status) {
-            case 'PENDING': return { label: 'Chờ xác nhận', color: 'bg-yellow-100 text-yellow-700 border-yellow-300', border: 'border-l-yellow-400' };
-            case 'CONFIRMED': return { label: 'Đã xác nhận', color: 'bg-blue-100 text-blue-700 border-blue-300', border: 'border-l-blue-500' };
-            case 'ARRIVED': return { label: 'Đã đến', color: 'bg-cyan-100 text-cyan-700 border-cyan-300', border: 'border-l-cyan-500' };
-            case 'COMPLETED': return { label: 'Hoàn thành', color: 'bg-green-100 text-green-700 border-green-300', border: 'border-l-green-500' };
-            case 'CANCELLED': return { label: 'Đã hủy', color: 'bg-red-100 text-red-700 border-red-300', border: 'border-l-red-500' };
-            case 'REJECTED': return { label: 'Bị từ chối', color: 'bg-red-100 text-red-700 border-red-300', border: 'border-l-red-500' };
-            case 'EXPIRED': return { label: 'Hết hạn', color: 'bg-gray-100 text-gray-700 border-gray-300', border: 'border-l-gray-400' };
-            default: return { label: status, color: 'bg-gray-100 text-gray-700', border: 'border-l-gray-400' };
-        }
-    };
-
-    if (loading) return <div className="text-center mt-20 text-blue-500 font-medium">Đang tải lịch sử...</div>;
-    if (error) return <div className="text-center mt-20 text-red-500 font-bold">{error}</div>;
+    if (loading) return <PageSkeleton label="Đang tải lịch sử…" />;
+    if (error) return <div className="mx-auto max-w-xl p-5"><ClinicNotice tone="error">{error} <button type="button" className="font-semibold underline" onClick={() => { setLoading(true); fetchHistory(); }}>Thử lại</button></ClinicNotice></div>;
 
     return (
         <div className="mc-premium-page mc-history-page max-w-5xl mx-auto mt-8 p-4 mb-16">
@@ -115,25 +145,23 @@ export default function PatientHistory() {
 
             {/* DANH SÁCH LỊCH HẸN */}
             {appointments.length === 0 ? (
-                <div className="bg-white p-16 text-center rounded-3xl shadow-sm border border-gray-100">
-                    <p className="text-gray-500 font-medium text-lg">Bạn chưa có lịch hẹn nào.</p>
-                </div>
+                <ClinicEmptyState title="Bạn chưa có lịch hẹn nào." />
             ) : (
                 <div className="space-y-5">
                     {appointments.map((appt) => {
-                        const statusInfo = getStatusInfo(appt.status);
                         const allowAction = canModify(appt);
+                        const payment = details[appt.id];
+                        const cancelAllowed = appt.deposit ? payment?.actions?.cancel : allowAction;
+                        const rescheduleAllowed = appt.deposit ? payment?.actions?.reschedule : allowAction;
 
                         return (
-                            <div key={appt.id} className={`mc-history-card bg-white rounded-2xl shadow-sm border border-gray-100 border-l-8 ${statusInfo.border} p-6 flex flex-col md:flex-row justify-between items-start md:items-center transition-all hover:shadow-md`}>
+                            <div key={appt.id} className="mc-history-card mc-panel flex flex-col md:flex-row flex-wrap gap-4 justify-between items-start">
 
                                 <div className="mb-4 md:mb-0">
                                     <div className="flex items-center space-x-4 mb-2">
                                         <h3 className="text-xl font-bold text-gray-800">Bs. {appt.doctorName}</h3>
                                         <span className="text-sm font-semibold text-gray-500 bg-gray-100 px-3 py-1 rounded-full">{appt.specialtyName}</span>
-                                        <span className={`text-sm font-bold px-3 py-1 rounded-full border ${statusInfo.color}`}>
-                      {statusInfo.label}
-                    </span>
+                                        <StatusBadge status={appt.status} />
                                     </div>
 
                                     <div className="flex items-center text-gray-600 font-medium mt-3">
@@ -143,6 +171,14 @@ export default function PatientHistory() {
                                     </div>
 
                                     <p className="text-gray-500 mt-2 text-sm"><span className="font-semibold text-gray-700">Lý do:</span> {appt.reason}</p>
+                                    {appt.deposit && <div className="mc-history-deposit">
+                                        <DepositStatus detail={payment || appt.deposit} />
+                                        {appt.status === 'PENDING_PAYMENT' && appt.deposit.holdExpiresAt &&
+                                            <p className="mt-1 text-sm">Hạn giữ chỗ {new Date(appt.deposit.holdExpiresAt).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}</p>}
+                                        <Link className="mt-2 inline-block font-semibold text-blue-700" to={paymentPath(appt.id)} state={{ appointment: appt }}>
+                                            {appt.status === 'PENDING_PAYMENT' && payment?.actions?.cancel ? 'Tiếp tục thanh toán' : 'Chi tiết đặt cọc'}
+                                        </Link>
+                                    </div>}
 
                                     {appt.doctorNote && (
                                         <div className="mt-3 bg-green-50 border border-green-100 p-3 rounded-xl inline-block w-full">
@@ -157,27 +193,27 @@ export default function PatientHistory() {
                                         <>
                                             <button
                                                 onClick={() => openRescheduleModal(appt)}
-                                                disabled={!allowAction}
+                                                disabled={saving || !rescheduleAllowed}
                                                 className={`px-4 py-2.5 rounded-xl font-bold transition-all flex items-center justify-center ${
-                                                    allowAction
+                                                    rescheduleAllowed
                                                         ? 'bg-orange-50 text-orange-600 hover:bg-orange-100 border border-orange-200'
                                                         : 'bg-gray-100 text-gray-400 border border-gray-200 cursor-not-allowed'
                                                 }`}
-                                                title={!allowAction ? "Chỉ được đổi lịch trước 2 giờ" : ""}
+                                                title={!appt.deposit && !allowAction ? "Chỉ được đổi lịch trước 2 giờ" : ""}
                                             >
                                                 <svg className="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"></path></svg>
                                                 Đổi lịch
                                             </button>
 
                                             <button
-                                                onClick={() => handleCancel(appt.id)}
-                                                disabled={!allowAction}
+                                                onClick={() => { setActionError(''); setCancelId(appt.id); }}
+                                                disabled={saving || !cancelAllowed}
                                                 className={`px-4 py-2.5 rounded-xl font-bold transition-all flex items-center justify-center ${
-                                                    allowAction
+                                                    cancelAllowed
                                                         ? 'bg-red-50 text-red-600 hover:bg-red-100 border border-red-200'
                                                         : 'bg-gray-100 text-gray-400 border border-gray-200 cursor-not-allowed'
                                                 }`}
-                                                title={!allowAction ? "Chỉ được hủy lịch trước 2 giờ" : ""}
+                                                title={!appt.deposit && !allowAction ? "Chỉ được hủy lịch trước 2 giờ" : ""}
                                             >
                                                 <svg className="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"></path></svg>
                                                 Hủy lịch
@@ -191,28 +227,21 @@ export default function PatientHistory() {
                 </div>
             )}
 
-            {/* MODAL ĐỔI LỊCH (Đã phóng to) */}
+            {cancelId != null && <CancellationDialog title="Hủy lịch khám"
+                description={details[cancelId]?.depositStatus === 'PAID' ? 'Hủy hợp lệ sẽ tạo yêu cầu hoàn toàn bộ cọc.' : 'Sau khi hủy, khung giờ sẽ được giải phóng.'}
+                busy={saving} error={actionError} onClose={() => setCancelId(null)} onConfirm={handleCancel} />}
+
             {isModalOpen && currentAppt && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black bg-opacity-60 backdrop-blur-sm">
-                    <div className="bg-white rounded-3xl shadow-2xl w-full max-w-3xl overflow-hidden animate-fade-in-up">
-
-                        {/* Header Modal */}
-                        <div className="bg-orange-500 p-8 text-white flex justify-between items-center">
-                            <div>
-                                <h2 className="text-3xl font-bold">Đổi lịch khám</h2>
-                                <p className="text-orange-100 mt-2 text-lg">Bác sĩ: {currentAppt.doctorName} - {currentAppt.specialtyName}</p>
-                            </div>
-                            <button onClick={() => setIsModalOpen(false)} className="text-white hover:bg-white hover:text-orange-500 rounded-full p-2 transition-colors">
-                                <svg className="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"></path></svg>
-                            </button>
-                        </div>
-
-                        <div className="p-8 grid grid-cols-1 md:grid-cols-3 gap-8">
+                <ClinicDialog title="Đổi lịch khám" onClose={() => { if (!saving) setIsModalOpen(false); }}>
+                        <p>{currentAppt.doctorName} · {currentAppt.specialtyName}</p>
+                        {actionError && <ClinicNotice tone="error">{actionError}</ClinicNotice>}
+                        <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
 
                             {/* Cột trái: Chọn ngày */}
                             <div className="md:col-span-1">
-                                <label className="block text-lg font-bold text-gray-800 mb-3">1. Chọn ngày mới</label>
+                                <label htmlFor="reschedule-date" className="block font-bold text-gray-800 mb-3">1. Chọn ngày mới</label>
                                 <input
+                                    id="reschedule-date"
                                     type="date"
                                     value={newDate}
                                     min={new Date().toISOString().split('T')[0]}
@@ -222,18 +251,18 @@ export default function PatientHistory() {
                                     setSelectedNewSlot(null);
                                     setNewDate(e.target.value);
                                 }}
-                                    className="w-full border-2 border-gray-300 p-4 rounded-xl text-lg font-medium outline-none focus:border-orange-500 transition-colors cursor-pointer"
+                                    className="w-full px-3 py-2"
                                 />
-                                <div className="mt-6 bg-orange-50 p-4 rounded-xl border border-orange-100">
-                                    <p className="text-sm text-orange-700 leading-relaxed">
-                                        <strong>Lưu ý:</strong> Các khung giờ bị gạch ngang hoặc mờ đi là những giờ đã có người đặt. Bạn chỉ có thể chọn các khung giờ còn trống.
+                                <div className="mt-3 p-3 rounded-xl bg-slate-50">
+                                    <p className="text-sm text-slate-600">
+                                        Chỉ có thể chọn các khung giờ còn trống.
                                     </p>
                                 </div>
                             </div>
 
                             {/* Cột phải: Chọn giờ */}
                             <div className="md:col-span-2">
-                                <label className="block text-lg font-bold text-gray-800 mb-3">2. Chọn giờ mới</label>
+                                <p className="block font-bold text-gray-800 mb-3">2. Chọn giờ mới</p>
                                 {modalLoading ? (
                                     <div className="flex items-center justify-center h-40 bg-gray-50 rounded-2xl border-2 border-dashed border-gray-300">
                                         <p className="text-blue-500 font-medium">Đang tìm lịch trống...</p>
@@ -252,13 +281,14 @@ export default function PatientHistory() {
                                                 <button
                                                     key={slot.id}
                                                     disabled={isBooked}
+                                                    aria-pressed={isSelected}
                                                     onClick={() => setSelectedNewSlot(slot)}
                                                     className={`py-3 px-2 rounded-xl border-2 text-center font-bold text-lg transition-all relative ${
                                                         isBooked
                                                             ? 'bg-gray-100 text-gray-400 border-gray-200 cursor-not-allowed opacity-60'
                                                             : isSelected
-                                                                ? 'bg-orange-500 text-white border-orange-500 shadow-lg scale-105'
-                                                                : 'bg-white text-gray-700 border-gray-300 hover:border-orange-400 hover:bg-orange-50'
+                                                                ? 'bg-blue-600 text-white border-blue-600'
+                                                                : 'bg-white text-gray-700 border-gray-300 hover:border-blue-400 hover:bg-blue-50'
                                                     }`}
                                                 >
                                                     {slot.startTime.substring(0, 5)}
@@ -278,24 +308,24 @@ export default function PatientHistory() {
                         </div>
 
                         {/* Footer Modal */}
-                        <div className="bg-gray-50 p-6 flex justify-end space-x-4 border-t border-gray-200">
+                        <div className="pt-3 flex flex-wrap justify-end gap-3 border-t border-gray-200">
                             <button
                                 onClick={() => setIsModalOpen(false)}
-                                className="px-8 py-3 rounded-xl font-bold text-gray-600 bg-white border-2 border-gray-300 hover:bg-gray-100 transition-colors text-lg"
+                                className="mc-button mc-button--secondary"
+                                disabled={saving}
                             >
                                 Hủy bỏ
                             </button>
                             <button
                                 onClick={handleReschedule}
-                                disabled={!selectedNewSlot}
-                                className="px-8 py-3 rounded-xl font-bold text-white bg-orange-500 hover:bg-orange-600 shadow-xl shadow-orange-200 transition-all disabled:bg-gray-300 disabled:shadow-none text-lg flex items-center"
+                            disabled={saving || !selectedNewSlot}
+                                className="mc-button"
                             >
                                 Xác nhận đổi
                                 <svg className="w-5 h-5 ml-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 13l4 4L19 7"></path></svg>
                             </button>
                         </div>
-                    </div>
-                </div>
+                </ClinicDialog>
             )}
 
         </div>
