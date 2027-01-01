@@ -65,5 +65,6 @@ public class Appointment {
     private Instant expiresAt;
 
     @Version
+    @Column(nullable = false)
     private Long version; // Optimistic Lock
 }

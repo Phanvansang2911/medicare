@@ -26,7 +26,6 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 @SpringBootTest(properties = {
-    "spring.datasource.url=jdbc:mysql://localhost:3306/medicare_test?useSSL=false&serverTimezone=Asia/Ho_Chi_Minh&allowPublicKeyRetrieval=true",
     "spring.jpa.hibernate.ddl-auto=create-drop",
     "medicare.jwt.secret=medicare-doctor-profile-test-secret-DO-NOT-DEPLOY",
     "spring.servlet.multipart.max-file-size=5MB",
@@ -34,7 +33,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 })
 @ActiveProfiles("test")
 @AutoConfigureMockMvc
-class DoctorProfileIntegrationTest {
+class DoctorProfileIntegrationTest extends IsolatedMySqlTest {
     private static final Path AVATAR_ROOT = Path.of(
             System.getProperty("java.io.tmpdir"),
             "medicare-avatar-qa-" + UUID.randomUUID()

@@ -1,67 +1,86 @@
 package com.example.medicare.service;
 
-import com.example.medicare.config.BookingProperties;
 import com.example.medicare.entity.Appointment;
 import com.example.medicare.entity.AppointmentStatusHistory;
+import com.example.medicare.entity.DepositPayment;
+import com.example.medicare.entity.DepositRefund;
 import com.example.medicare.entity.Slot;
 import com.example.medicare.enums.AppointmentStatus;
-import com.example.medicare.enums.SlotStatus;
+import com.example.medicare.enums.DepositStatus;
 import com.example.medicare.repository.AppointmentRepository;
 import com.example.medicare.repository.AppointmentStatusHistoryRepository;
-import com.example.medicare.repository.SlotRepository;
+import com.example.medicare.repository.DepositPaymentRepository;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
-import java.time.LocalDateTime;
-import java.util.Optional;
 
-/**
- * A separate Spring bean is essential: the REQUIRES_NEW proxy must be invoked
- * from outside AppointmentService, not through a same-class self-call.
- */
 @Service
 @RequiredArgsConstructor
 public class AppointmentExpiryProcessor {
+    private final AppointmentRepository appointments;
+    private final AppointmentStatusHistoryRepository history;
+    private final DepositPaymentRepository deposits;
+    private final DepositHoldService holds;
+    private final DepositPaymentService payments;
+    private final AppointmentSlots slots;
 
-    private final AppointmentRepository apptRepo;
-    private final AppointmentStatusHistoryRepository historyRepo;
-    private final SlotRepository slotRepo;
-    private final BookingProperties props;
-
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    @Transactional(propagation = Propagation.REQUIRES_NEW, isolation = Isolation.READ_COMMITTED)
     public boolean expireIfOverdue(Long appointmentId) {
-        // This lock is shared with confirm, cancel, reject and reschedule.
-        Optional<Appointment> found = apptRepo.findByIdForUpdate(appointmentId);
-        if (found.isEmpty()) {
-            return false;
-        }
-        Appointment a = found.get();
-        // Re-evaluate state and time AFTER the lock was acquired.
-        if (a.getStatus() != AppointmentStatus.PENDING ||
-                a.getExpiresAt() == null || a.getExpiresAt().isAfter(Instant.now())) {
+        Appointment appointment = appointments.findByIdForUpdate(appointmentId).orElse(null);
+        if (appointment == null || (appointment.getStatus() != AppointmentStatus.PENDING
+                && appointment.getStatus() != AppointmentStatus.PENDING_PAYMENT)) {
             return false;
         }
 
-        a.setStatus(AppointmentStatus.EXPIRED);
-        historyRepo.save(AppointmentStatusHistory.builder()
-                .appointment(a)
-                .fromStatus(AppointmentStatus.PENDING)
-                .toStatus(AppointmentStatus.EXPIRED)
-                .note("Háº¿t háº¡n xÃ¡c nháº­n")
-                .build());
-
-        Slot slot = a.getSlot();
-        if (slot != null && slot.getStatus() == SlotStatus.BOOKED) {
-            LocalDateTime start = LocalDateTime.of(slot.getSlotDate(), slot.getStartTime());
-            boolean bookableAgain = !LocalDateTime.now()
-                    .plusHours(props.getMinAdvanceHours()).isAfter(start);
-            slot.setStatus(bookableAgain ? SlotStatus.AVAILABLE : SlotStatus.BLOCKED);
-            slotRepo.save(slot);
+        if (appointment.getStatus() == AppointmentStatus.PENDING && (appointment.getExpiresAt() == null
+                || appointment.getExpiresAt().isAfter(holds.now()))) {
+            return false;
         }
-        apptRepo.save(a);
+        Slot slot = slots.lock(appointment.getSlot().getId());
+        DepositPayment deposit = deposits.findByAppointmentIdForUpdate(appointmentId).orElse(null);
+        Instant now = holds.now();
+        if (appointment.getStatus() == AppointmentStatus.PENDING_PAYMENT) {
+            return deposit != null && payments.expireHoldLocked(appointment, slot, deposit, now);
+        }
+        if (appointment.getExpiresAt().isAfter(now)) {
+            return false;
+        }
+
+        appointment.setStatus(AppointmentStatus.EXPIRED);
+        history.save(AppointmentStatusHistory.builder().appointment(appointment)
+                .fromStatus(AppointmentStatus.PENDING).toStatus(AppointmentStatus.EXPIRED)
+                .changedAt(now).note("Hết hạn xác nhận").build());
+        slots.releaseLocked(slot, appointment.getId(), now);
+        payments.requestRefundForApplied(deposit, DepositRefund.Reason.CONFIRMATION_EXPIRED, now);
+        appointments.save(appointment);
         return true;
+    }
+}
+
+@Component
+@RequiredArgsConstructor
+@Slf4j
+class DepositExpiryScheduler {
+    private final DepositPaymentRepository deposits;
+    private final AppointmentExpiryProcessor processor;
+    private final DepositHoldService holds;
+
+    @Scheduled(fixedDelayString = "${medicare.deposit.expiry-poll-ms:15000}")
+    public void expireHolds() {
+        for (Long id : deposits.findExpiredAppointmentIds(DepositStatus.PENDING, holds.now(), PageRequest.of(0, 100))) {
+            try {
+                processor.expireIfOverdue(id);
+            } catch (RuntimeException ex) {
+                log.warn("Could not expire deposit hold for appointment {}", id, ex);
+            }
+        }
     }
 }

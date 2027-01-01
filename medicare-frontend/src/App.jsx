@@ -9,7 +9,10 @@ import Register from './pages/Register';
 import ForgotPassword from './pages/ForgotPassword';
 import Home from './pages/Home';
 import RoleGate from './components/RoleGate';
+import { PageSkeleton } from './components/ClinicUI';
 const PatientBooking = lazy(() => import('./pages/PatientBooking'));
+const PatientPayment = lazy(() => import('./pages/PatientPayment'));
+const PaymentReturn = lazy(() => import('./pages/PatientPayment').then(m => ({ default: m.PaymentReturn })));
 const Profile = lazy(() => import('./pages/Profile'));
 const DoctorDashboard = lazy(() => import('./pages/DoctorDashboard'));
 const PatientHistory = lazy(() => import('./pages/PatientHistory'));
@@ -36,18 +39,12 @@ const SpecialtyList = lazy(() =>
 function App() {
   return (
     <Router>
-      <div className="min-h-screen bg-gray-50 font-sans flex flex-col">
+      <div className="mc-frame min-h-screen flex flex-col">
+        <a className="mc-skip-link" href="#main-content">Đến nội dung chính</a>
         <Navbar />
-        <main className="flex-grow medicare-main">
+        <main id="main-content" tabIndex={-1} className="flex-grow medicare-main">
           <Suspense
-            fallback={
-              <div
-                role="status"
-                className="py-12 text-center text-slate-500"
-              >
-                Đang tải trang...
-              </div>
-            }
+            fallback={<PageSkeleton />}
           >
             <Routes>
               <Route path="/" element={<Home />} />
@@ -63,6 +60,12 @@ function App() {
               } />
               <Route path="/patient/history" element={
                 <RoleGate role="PATIENT"><PatientHistory /></RoleGate>
+              } />
+              <Route path="/patient/appointments/:id/payment" element={
+                <RoleGate role="PATIENT"><PatientPayment /></RoleGate>
+              } />
+              <Route path="/patient/payment/return" element={
+                <RoleGate role="PATIENT"><PaymentReturn /></RoleGate>
               } />
               <Route path="/doctor/schedules" element={
                 <RoleGate role="DOCTOR"><DoctorSchedule /></RoleGate>

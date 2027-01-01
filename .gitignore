@@ -4,6 +4,16 @@ target/
 !**/src/main/**/target/
 !**/src/test/**/target/
 
+### Environment & Local Secrets ###
+.env
+.env.*
+!.env.example
+medicare-frontend/.env
+medicare-frontend/.env.*
+!medicare-frontend/.env.example
+*.dpapi.json
+*dpapi*.json
+
 ### STS ###
 .apt_generated
 .classpath
@@ -32,10 +42,11 @@ build/
 ### VS Code ###
 .vscode/
 
-### React / Frontend ###
+### React / Frontend & Playwright ###
 medicare-frontend/node_modules/
 medicare-frontend/dist/
-medicare-frontend/.env
+medicare-frontend/playwright-report/
+medicare-frontend/test-results/
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*

@@ -40,6 +40,23 @@ medicare:
     expiration-minutes: 60
   seed:
     enabled: false
+  vnpay:
+    merchant-code: ${VNPAY_MERCHANT_CODE:}
+    hash-secret: ${VNPAY_HASH_SECRET:}
+    payment-url: ${VNPAY_PAYMENT_URL:https://sandbox.vnpayment.vn/paymentv2/vpcpay.html}
+    transaction-url: ${VNPAY_TRANSACTION_URL:https://sandbox.vnpayment.vn/merchant_webapi/api/transaction}
+    return-url: ${VNPAY_RETURN_URL:}
+    ipn-url: ${VNPAY_IPN_URL:}
+    api-ip: ${VNPAY_API_IP:}
+    connect-timeout: ${VNPAY_CONNECT_TIMEOUT:3s}
+    read-timeout: ${VNPAY_READ_TIMEOUT:7s}
+    reconciliation-enabled: ${VNPAY_RECONCILIATION_ENABLED:false}
+    reconciliation-interval: ${VNPAY_RECONCILIATION_INTERVAL:30s}
+    reconciliation-window: ${VNPAY_RECONCILIATION_WINDOW:24h}
+    refund-worker-enabled: ${VNPAY_REFUND_WORKER_ENABLED:false}
+    refund-poll-interval: ${VNPAY_REFUND_POLL_INTERVAL:1m}
+    refund-lease: ${VNPAY_REFUND_LEASE:30s}
+    batch-size: ${VNPAY_BATCH_SIZE:20}
   booking:
     slot-minutes: 30
     max-advance-days: 14

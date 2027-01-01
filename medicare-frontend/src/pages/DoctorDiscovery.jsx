@@ -1,8 +1,7 @@
 import {
     DoctorCard,
     SpecialtyCard,
-    DoctorAvatar,
-    DiscoveryIcon
+    DoctorAvatar
 } from '../components/doctors/DiscoveryCards';
 import {
     normalize,
@@ -16,47 +15,24 @@ import {
     useSearchParams
 } from 'react-router-dom';
 import axiosClient from '../api/axiosClient';
+import { ClinicEmptyState, ClinicNotice, PageSkeleton } from '../components/ClinicUI';
 import './DoctorDiscovery.css';
-const panel = 'rounded-2xl border border-slate-200 bg-white p-5 shadow-sm';
-const field = 'w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100';
-const primary = 'rounded-xl bg-blue-600 px-4 py-3 text-center text-sm font-semibold text-white hover:bg-blue-700';
-const secondary = 'rounded-xl border border-blue-200 px-4 py-3 text-center text-sm font-semibold text-blue-700 hover:bg-blue-50';
-function DiscoveryHeader({ title, subtitle, breadcrumb }) {
+const panel = 'mc-panel';
+const field = 'dd-field';
+const primary = 'mc-button';
+const secondary = 'mc-button mc-button--secondary';
+function DiscoveryHeader({ title, subtitle, parent }) {
     return (
         <header className="dd-hero">
-            <div className="dd-hero-decoration" aria-hidden="true">
-                <div className="dd-orbit dd-orbit-one" />
-                <div className="dd-orbit dd-orbit-two" />
-                <div className="dd-orbit dd-orbit-three" />
-                <div className="dd-hero-symbol">
-                    <DiscoveryIcon name="stethoscope" />
-                </div>
-                <div className="dd-floating-symbol">
-                    <DiscoveryIcon name="shield" />
-                </div>
-            </div>
             <div className="dd-hero-content">
                 <nav aria-label="Đường dẫn" className="dd-breadcrumb">
-                    <Link to="/">Tổng quan</Link>
-                    <span>/</span>
-                    <span>{breadcrumb}</span>
+                    <Link to="/">Trang chủ</Link>
+                    <span aria-hidden="true">/</span>
+                    {parent && <><Link to={parent.to}>{parent.label}</Link><span aria-hidden="true">/</span></>}
+                    <span aria-current="page">{title}</span>
                 </nav>
-                <span className="dd-eyebrow">
-                    <span className="dd-eyebrow-dot" />
-                    MEDICARE HEALTHCARE
-                </span>
                 <h1>{title}</h1>
-                <p>{subtitle}</p>
-                <div className="dd-hero-links">
-                    <Link to="/specialties">
-                        Chuyên khoa
-                        <DiscoveryIcon name="arrow" />
-                    </Link>
-                    <Link to="/doctors">
-                        Đội ngũ bác sĩ
-                        <DiscoveryIcon name="arrow" />
-                    </Link>
-                </div>
+                {subtitle && <p>{subtitle}</p>}
             </div>
         </header>
     );
@@ -68,6 +44,7 @@ export function DoctorDirectory() {
     const keyword = params.get('keyword') || '';
     const experience = params.get('experience') || '';
     const sort = params.get('sort') || 'name';
+    const [reload, setReload] = useState(0);
     const [data, setData] = useState({
         loading: true,
         error: false,
@@ -101,7 +78,7 @@ export function DoctorDirectory() {
             });
         });
         return () => controller.abort();
-    }, []);
+    }, [reload]);
     const changeFilter = (key, value) => {
         const next = new URLSearchParams(params);
         if (value) next.set(key, value);
@@ -133,18 +110,20 @@ export function DoctorDirectory() {
             <DiscoveryHeader
                 title={specialty?.name || 'Tìm bác sĩ phù hợp'}
                 subtitle={specialty?.description || 'Khám phá đội ngũ bác sĩ và lựa chọn lịch khám phù hợp với bạn.'}
-                breadcrumb={specialty?.name || 'Danh sách bác sĩ'}
+                parent={id ? { to: '/specialties', label: 'Chuyên khoa' } : null}
             />
-            <main className="mx-auto max-w-7xl px-5 py-8 sm:px-8">
+            <div className="mx-auto max-w-7xl px-5 py-8 sm:px-8">
                 <div className="dd-directory-layout">
-                    <aside className={`${panel} dd-filter-panel h-fit space-y-5 lg:sticky lg:top-28`}>
+                    <aside className={`${panel} dd-filter-panel h-fit`} aria-label="Bộ lọc bác sĩ">
                         <h2 className="text-lg font-bold">Bộ lọc tìm kiếm</h2>
+                        <div className="dd-filter-fields">
                         <div>
                             <label htmlFor="doctor-keyword" className="mb-2 block text-sm font-semibold">
                                 Tên bác sĩ
                             </label>
                             <input
                                 id="doctor-keyword"
+                                type="search"
                                 className={field}
                                 value={keyword}
                                 placeholder="Nhập tên bác sĩ..."
@@ -191,9 +170,11 @@ export function DoctorDirectory() {
                                 <option value="15">Từ 15 năm</option>
                             </select>
                         </div>
+                        </div>
                         <button
                             type="button"
                             onClick={() => setParams({})}
+                            disabled={!params.size}
                             className={`${secondary} w-full`}
                         >
                             Xóa bộ lọc
@@ -201,7 +182,7 @@ export function DoctorDirectory() {
                     </aside>
                     <section>
                         <div className="dd-results-bar">
-                            <h2 className="text-xl font-bold">
+                            <h2 className="text-xl font-bold" aria-live="polite">
                                 {data.loading
                                     ? 'Đang tải bác sĩ...'
                                     : data.error
@@ -219,20 +200,12 @@ export function DoctorDirectory() {
                             </select>
                         </div>
                         {data.loading ? (
-                            <div className={panel}>Đang tải dữ liệu...</div>
+                            <PageSkeleton compact label="Đang tải danh sách bác sĩ…" />
                         ) : data.error ? (
-                            <div className={panel}>
-                                Không thể tải danh sách bác sĩ. Vui lòng thử lại.
-                            </div>
+                            <ClinicNotice tone="error">Không thể tải danh sách bác sĩ. <button className="underline" type="button"
+                                onClick={() => { setData(previous => ({ ...previous, loading: true, error: false })); setReload(value => value + 1); }}>Thử lại</button></ClinicNotice>
                         ) : doctors.length === 0 ? (
-                            <div className={`${panel} py-14 text-center`}>
-                                <h3 className="text-lg font-bold">
-                                    Không tìm thấy bác sĩ phù hợp
-                                </h3>
-                                <p className="mt-2 text-sm text-slate-500">
-                                    Hãy thử thay đổi tên hoặc bộ lọc tìm kiếm.
-                                </p>
-                            </div>
+                            <ClinicEmptyState title="Không tìm thấy bác sĩ phù hợp">Hãy thử thay đổi tên hoặc bộ lọc tìm kiếm.</ClinicEmptyState>
                         ) : (
                             <div className="dd-doctor-grid">
                                 {doctors.map(doctor => (
@@ -242,7 +215,7 @@ export function DoctorDirectory() {
                         )}
                     </section>
                 </div>
-            </main>
+            </div>
         </div>
     );
 }
@@ -272,17 +245,17 @@ export function DoctorDetail() {
         return () => controller.abort();
     }, [id]);
     if (result.id !== id) {
-        return <div className="p-10 text-center">Đang tải hồ sơ bác sĩ...</div>;
+        return <PageSkeleton label="Đang tải hồ sơ bác sĩ…" />;
     }
     const doctor = result.doctor;
     if (result.error || !doctor) {
         return (
-            <div className="p-10 text-center">
-                <p>Không thể hiển thị hồ sơ bác sĩ này.</p>
-                <Link className="mt-4 block text-blue-600" to="/doctors">
+            <div className="mx-auto max-w-xl p-5"><ClinicNotice tone="error">
+                Không thể hiển thị hồ sơ bác sĩ này.
+                <Link className="mt-2 block underline" to="/doctors">
                     Quay về danh sách bác sĩ
                 </Link>
-            </div>
+            </ClinicNotice></div>
         );
     }
     const years = experienceOf(doctor);
@@ -295,22 +268,17 @@ export function DoctorDetail() {
     return (
         <div className="dd-page">
             <DiscoveryHeader
-                title="Hồ sơ bác sĩ"
-                subtitle="Thông tin chuyên môn và kinh nghiệm hành nghề."
-                breadcrumb={doctor.fullName}
+                title={doctor.fullName}
+                subtitle={doctor.specialtyName}
+                parent={{ to: '/doctors', label: 'Bác sĩ' }}
             />
-            <main className="dd-detail-layout">
+            <div className="dd-detail-layout">
                 <div className="space-y-5">
                     <article className={`${panel} dd-profile-card`}>
                         <div className="flex flex-col gap-5 sm:flex-row">
                             <DoctorAvatar key={doctor.id} doctor={doctor} large />
                             <div className="flex-1">
-                                <p className="text-sm font-semibold text-teal-600">
-                                    {doctor.specialtyName}
-                                </p>
-                                <h2 className="mt-2 text-3xl font-bold text-slate-900">
-                                    {doctor.fullName}
-                                </h2>
+                                <h2 className="text-xl font-bold text-slate-900">Thông tin chuyên môn</h2>
                                 <p className="mt-3 text-slate-600">
                                     {doctor.degree || 'Bằng cấp chưa cập nhật'}
                                 </p>
@@ -322,35 +290,37 @@ export function DoctorDetail() {
                             </div>
                         </div>
                     </article>
-                    {sections.map(([title, content]) => (
+                    {sections.filter(([, content]) => content).map(([title, content]) => (
                         <section key={title} className={`${panel} dd-profile-section`}>
                             <h3 className="text-xl font-bold text-slate-900">
                                 {title}
                             </h3>
                             <p className="mt-3 whitespace-pre-wrap leading-relaxed text-slate-600">
-                                {content || 'Thông tin đang được cập nhật.'}
+                                {content}
                             </p>
                         </section>
                     ))}
+                    {!sections.some(([, content]) => content) && <ClinicEmptyState title="Thông tin chuyên môn chi tiết đang được cập nhật." />}
                 </div>
                 <aside className={`${panel} dd-booking-panel h-fit lg:sticky lg:top-28`}>
                     <h3 className="text-xl font-bold">Đặt lịch khám</h3>
                     <p className="mt-3 text-sm leading-relaxed text-slate-500">
                         Chọn ngày và khung giờ phù hợp với lịch làm việc của bác sĩ.
                     </p>
-                    <Link className={`${primary} mt-5 block`} to={bookingUrl(doctor)}>
+                    <Link className={`${primary} mt-5 w-full`} to={bookingUrl(doctor)}>
                         Chọn lịch khám
                     </Link>
-                    <Link className={`${secondary} mt-3 block`} to="/doctors">
+                    <Link className={`${secondary} mt-3 w-full`} to="/doctors">
                         Xem bác sĩ khác
                     </Link>
                 </aside>
-            </main>
+            </div>
         </div>
     );
 }
 export function SpecialtyList() {
     const [keyword, setKeyword] = useState('');
+    const [reload, setReload] = useState(0);
     const [data, setData] = useState({
         loading: true,
         error: false,
@@ -385,7 +355,7 @@ export function SpecialtyList() {
             }
         });
         return () => controller.abort();
-    }, []);
+    }, [reload]);
     const specialties = data.specialties.filter(s =>
         normalize(s.name).includes(normalize(keyword))
     );
@@ -395,34 +365,29 @@ export function SpecialtyList() {
             <DiscoveryHeader
                 title="Khám theo chuyên khoa"
                 subtitle="Lựa chọn chuyên khoa phù hợp và tìm hiểu đội ngũ bác sĩ."
-                breadcrumb="Chuyên khoa"
             />
-            <main className="mx-auto max-w-7xl px-5 py-8">
-                <input
-                    aria-label="Tìm chuyên khoa"
+            <div className="mx-auto max-w-7xl px-5 py-8 sm:px-8">
+                <label className="mc-form-field max-w-lg mb-6">Tìm chuyên khoa<input
+                    type="search"
                     value={keyword}
                     onChange={e => setKeyword(e.target.value)}
-                    className={`${field} mb-7 max-w-lg`}
-                    placeholder="Tìm kiếm chuyên khoa..."
-                />
+                    placeholder="Nhập tên chuyên khoa"
+                /></label>
                 {data.loading ? (
-                    <div className={panel}>Đang tải chuyên khoa...</div>
+                    <PageSkeleton compact label="Đang tải chuyên khoa…" />
                 ) : data.error ? (
-                    <div className={panel}>Không thể tải danh sách chuyên khoa.</div>
+                    <ClinicNotice tone="error">Không thể tải danh sách chuyên khoa. <button className="underline" type="button"
+                        onClick={() => { setData(previous => ({ ...previous, loading: true, error: false })); setReload(value => value + 1); }}>Thử lại</button></ClinicNotice>
                 ) : specialties.length === 0 ? (
-                    <div className={panel}>Không tìm thấy chuyên khoa phù hợp.</div>
+                    <ClinicEmptyState title="Không tìm thấy chuyên khoa phù hợp.">Hãy thử một tên khác.</ClinicEmptyState>
                 ) : (
                     <div className="dd-specialty-grid">
                         {specialties.map(s => (
-    <SpecialtyCard
-        key={s.id}
-        specialty={s}
-        doctors={data.doctors}
-    />
-))}
+                            <SpecialtyCard key={s.id} specialty={s} doctors={data.doctors} heading="h2" />
+                        ))}
                     </div>
                 )}
-            </main>
+            </div>
         </div>
     );
 }

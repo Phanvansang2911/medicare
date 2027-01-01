@@ -1,4 +1,6 @@
 package com.example.medicare.controller;
+
+import com.example.medicare.integration.IsolatedMySqlTest;
 import com.example.medicare.dto.AiChatResponse;
 import com.example.medicare.service.GeminiRagService;
 import org.junit.jupiter.api.Test;
@@ -14,10 +16,10 @@ import java.util.List;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
-@SpringBootTest
+@SpringBootTest(properties = "spring.jpa.hibernate.ddl-auto=create-drop")
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
-class AiChatControllerSecurityTest {
+class AiChatControllerSecurityTest extends IsolatedMySqlTest {
     @Autowired
     private MockMvc mockMvc;
     @MockBean

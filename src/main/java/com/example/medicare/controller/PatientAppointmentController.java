@@ -8,6 +8,13 @@ import com.example.medicare.service.AppointmentHistoryService;
 import com.example.medicare.dto.AppointmentHistoryResponse;
 import com.example.medicare.service.BookingIdempotencyService;
 import com.example.medicare.dto.RescheduleRequest;
+import com.example.medicare.dto.DepositQuoteResponse;
+import com.example.medicare.dto.DepositDetailsResponse;
+import com.example.medicare.service.DepositHoldService;
+import com.example.medicare.service.DepositReadService;
+import com.example.medicare.dto.DepositCheckoutResponse;
+import com.example.medicare.service.VnpayPayments;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -25,6 +32,24 @@ public class PatientAppointmentController {
     private final AppointmentService service;
     private final AppointmentHistoryService historyService;
     private final BookingIdempotencyService idempotencyService;
+    private final DepositHoldService depositHoldService;
+    private final DepositReadService depositReadService;
+    private final VnpayPayments vnpayPayments;
+
+    @PostMapping("/{id}/deposit/checkout")
+    public DepositCheckoutResponse checkout(@PathVariable Long id, HttpServletRequest request) {
+        return vnpayPayments.checkout(id, request.getRemoteAddr());
+    }
+
+    @GetMapping("/deposit-quote")
+    public DepositQuoteResponse depositQuote(@RequestParam Long slotId) {
+        return depositHoldService.quote(slotId);
+    }
+
+    @GetMapping("/{id}/deposit")
+    public DepositDetailsResponse deposit(@PathVariable Long id) {
+        return depositReadService.patientDetails(id);
+    }
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)

@@ -71,14 +71,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * create-drop WILL DESTROY existing tables/data in medicare_test.
  */
 @SpringBootTest(properties = {
-        "spring.datasource.url=jdbc:mysql://localhost:3306/medicare_test?useSSL=false&serverTimezone=Asia/Ho_Chi_Minh&allowPublicKeyRetrieval=true",
         "spring.jpa.hibernate.ddl-auto=create-drop",
         "medicare.jwt.secret=medicare-step6-INTEGRATION-test-only-secret-DO-NOT-DEPLOY",
         "medicare.outbox.max-attempts=3"
 })
 @ActiveProfiles("test")
 @AutoConfigureMockMvc
-class AppointmentConcurrencyIntegrationTest {
+class AppointmentConcurrencyIntegrationTest extends IsolatedMySqlTest {
 
     @Autowired private AppointmentService appointmentService;
     @Autowired private NotificationOutboxWorker outboxWorker;

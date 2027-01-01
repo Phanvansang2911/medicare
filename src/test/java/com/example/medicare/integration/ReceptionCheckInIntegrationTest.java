@@ -26,14 +26,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /** Real MySQL, disposable medicare_test schema. */
 @SpringBootTest(properties = {
-        "spring.datasource.url=jdbc:mysql://localhost:3306/medicare_test?useSSL=false&serverTimezone=Asia/Ho_Chi_Minh&allowPublicKeyRetrieval=true",
         "spring.jpa.hibernate.ddl-auto=create-drop",
         "medicare.jwt.secret=medicare-sprint2-clinical-test-secret-DO-NOT-DEPLOY",
         "medicare.booking.checkin-minutes-before=1440"
 })
 @ActiveProfiles("test")
 @AutoConfigureMockMvc
-class ReceptionCheckInIntegrationTest {
+class ReceptionCheckInIntegrationTest extends IsolatedMySqlTest {
     @Autowired private MockMvc mvc;
     @Autowired private JwtService jwtService;
     @Autowired private UserRepository users;

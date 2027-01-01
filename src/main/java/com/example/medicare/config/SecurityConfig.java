@@ -61,6 +61,8 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/api/auth/**").permitAll()
                         .requestMatchers("/api/ping").permitAll()
+                        .requestMatchers(HttpMethod.GET, VnpaySandboxProperties.IPN_PATH).permitAll()
+                        .requestMatchers(VnpaySandboxProperties.IPN_PATH).denyAll()
                         .requestMatchers("/swagger-ui/**", "/v3/api-docs/**", "/swagger-ui.html").permitAll()
                         .requestMatchers(org.springframework.http.HttpMethod.GET,
                                 "/api/specialties/**", "/api/doctors/**").permitAll()

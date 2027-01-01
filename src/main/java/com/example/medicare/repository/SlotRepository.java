@@ -15,6 +15,9 @@ import java.util.Optional;
 
 public interface SlotRepository extends JpaRepository<Slot, Long> {
 
+    @Query("SELECT s.doctor.id FROM Slot s WHERE s.id = :id")
+    Optional<Long> findDoctorId(@Param("id") Long id);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT s FROM Slot s WHERE s.id = :id")
     Optional<Slot> findByIdForUpdate(@Param("id") Long id);

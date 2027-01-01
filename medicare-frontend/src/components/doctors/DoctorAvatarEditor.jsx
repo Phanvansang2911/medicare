@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import axiosClient from '../../api/axiosClient';
 import { resolveAvatarUrl } from '../../utils/doctorDiscovery';
+import { ClinicNotice, ConfirmDialog } from '../ClinicUI';
 const MAX_BYTES = 5 * 1024 * 1024;
 const ALLOWED_TYPES = ['image/jpeg', 'image/png'];
 export default function DoctorAvatarEditor({
@@ -14,6 +15,7 @@ export default function DoctorAvatarEditor({
     const [message, setMessage] = useState('');
     const [messageType, setMessageType] = useState('info');
     const [failedUrl, setFailedUrl] = useState(null);
+    const [confirmRemoval, setConfirmRemoval] = useState(false);
     const previewRef = useRef(null);
     const requestRef = useRef(false);
     useEffect(() => {
@@ -121,12 +123,7 @@ export default function DoctorAvatarEditor({
         if (locked || requestRef.current || !profile?.avatarUrl) {
             return;
         }
-        const confirmed = window.confirm(
-            'Bạn có muốn xóa ảnh đại diện không?'
-        );
-        if (!confirmed) {
-            return;
-        }
+        setConfirmRemoval(false);
         beginRequest();
         try {
             const response = await axiosClient.delete(
@@ -146,11 +143,6 @@ export default function DoctorAvatarEditor({
             endRequest();
         }
     };
-    const messageClass = messageType === 'error'
-        ? 'text-red-600'
-        : messageType === 'success'
-            ? 'text-emerald-700'
-            : 'text-slate-600';
     return (
         <div className="relative z-10 mt-6 mb-4 w-full space-y-3">
             <div className="mx-auto flex h-32 w-32 items-center justify-center overflow-hidden rounded-full border-4 border-white bg-blue-100 text-5xl font-bold text-blue-600 shadow-md">
@@ -166,7 +158,7 @@ export default function DoctorAvatarEditor({
                     || 'U'
                 )}
             </div>
-            <label className={`inline-flex rounded-xl border border-blue-200 bg-blue-50 px-4 py-2 text-sm font-semibold text-blue-700 ${
+            <label className={`mc-button mc-button--secondary ${
                 locked
                     ? 'cursor-not-allowed opacity-50'
                     : 'cursor-pointer hover:bg-blue-100'
@@ -188,12 +180,12 @@ export default function DoctorAvatarEditor({
                     <p className="break-all text-xs text-slate-500">
                         {selection.file.name}
                     </p>
-                    <div className="flex justify-center gap-2">
+                    <div className="flex flex-wrap justify-center gap-2">
                         <button
                             type="button"
                             disabled={locked}
                             onClick={upload}
-                            className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
+                            className="mc-button"
                         >
                             {busy ? 'Đang tải...' : 'Lưu ảnh'}
                         </button>
@@ -204,7 +196,7 @@ export default function DoctorAvatarEditor({
                                 clearSelection();
                                 setMessage('');
                             }}
-                            className="rounded-lg bg-slate-100 px-4 py-2 text-sm font-semibold text-slate-700 disabled:opacity-50"
+                            className="mc-button mc-button--secondary"
                         >
                             Hủy
                         </button>
@@ -215,20 +207,15 @@ export default function DoctorAvatarEditor({
                 <button
                     type="button"
                     disabled={locked}
-                    onClick={remove}
-                    className="text-sm font-semibold text-red-600 hover:underline disabled:opacity-50"
+                    onClick={() => setConfirmRemoval(true)}
+                    className="mc-button mc-button--secondary"
                 >
                     Xóa ảnh đại diện
                 </button>
             )}
-            {message && (
-                <p
-                    role={messageType === 'error' ? 'alert' : 'status'}
-                    className={`text-sm ${messageClass}`}
-                >
-                    {message}
-                </p>
-            )}
+            {message && <ClinicNotice tone={messageType === 'info' ? 'neutral' : messageType}>{message}</ClinicNotice>}
+            {confirmRemoval && <ConfirmDialog title="Xóa ảnh đại diện" description="Ảnh đại diện hiện tại sẽ được gỡ khỏi hồ sơ bác sĩ."
+                confirmLabel="Xóa ảnh" danger onClose={() => setConfirmRemoval(false)} onConfirm={remove} />}
         </div>
     );
 }

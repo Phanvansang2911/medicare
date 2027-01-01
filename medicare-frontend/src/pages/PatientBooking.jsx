@@ -1,6 +1,9 @@
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate, useLocation, Link } from 'react-router-dom';
 import axiosClient from '../api/axiosClient';
+import { money, paymentPath, requestError } from '../utils/deposit';
+import { ClinicEmptyState, ClinicNotice, PageSkeleton } from '../components/ClinicUI';
+import { toast } from '../utils/toast';
 
 export default function PatientBooking() {
     const navigate = useNavigate();
@@ -26,6 +29,31 @@ export default function PatientBooking() {
     const bookingInFlightRef = useRef(false);
     const [loadingSlots, setLoadingSlots] = useState(false);
     const [error, setError] = useState('');
+    const [specialtyError, setSpecialtyError] = useState('');
+    const [doctorError, setDoctorError] = useState('');
+    const [slotError, setSlotError] = useState('');
+    const [loadingSpecialties, setLoadingSpecialties] = useState(true);
+    const [loadingDoctors, setLoadingDoctors] = useState(false);
+    const [retry, setRetry] = useState({ specialties: 0, doctors: 0, slots: 0 });
+    const [quote, setQuote] = useState(null);
+    const [quoteError, setQuoteError] = useState('');
+    const [quoteRevision, refreshQuote] = useState(0);
+    const slotId = selectedSlot?.id;
+
+    useEffect(() => {
+        if (!slotId) return;
+        const controller = new AbortController();
+        axiosClient.get('/appointments/deposit-quote', {
+            params: { slotId }, signal: controller.signal, timeout: 12000
+        }).then(({ data }) => {
+            if (!controller.signal.aborted) setQuote({ data, slotId, revision: quoteRevision });
+        }).catch(error => {
+            if (!controller.signal.aborted) setQuoteError(requestError(error, 'Không thể lấy báo giá.'));
+        });
+        return () => controller.abort();
+    }, [slotId, quoteRevision]);
+    const activeQuote = quote && quote.slotId === slotId && quote.revision === quoteRevision ? quote.data : null;
+    const retryQuote = () => { setQuoteError(''); refreshQuote(value => value + 1); };
 
     // Lấy tham số từ URL (nếu có)
     const queryParams = new URLSearchParams(location.search);
@@ -35,26 +63,31 @@ export default function PatientBooking() {
 
     // 1. Tải chuyên khoa
     useEffect(() => {
-        axiosClient.get('/specialties')
+        const controller = new AbortController();
+        axiosClient.get('/specialties', { signal: controller.signal })
             .then(res => {
+                if (controller.signal.aborted) return;
                 setSpecialties(res.data);
-                if (urlSpecId) setSelectedSpec(urlSpecId);
+                if (urlSpecId) { setLoadingDoctors(true); setSelectedSpec(urlSpecId); }
             })
-            .catch(err => console.error(err));
-
-    }, [urlSpecId]);
+            .catch(() => { if (!controller.signal.aborted) setSpecialtyError('Không thể tải chuyên khoa.'); })
+            .finally(() => { if (!controller.signal.aborted) setLoadingSpecialties(false); });
+        return () => controller.abort();
+    }, [urlSpecId, retry.specialties]);
 
     // 2. Tải bác sĩ khi chọn chuyên khoa
     useEffect(() => {
         if (selectedSpec || urlSearch) {
+            const controller = new AbortController();
             let apiUrl = `/doctors?`;
             if (selectedSpec) apiUrl += `specialtyId=${selectedSpec}&`;
             if (urlSearch) apiUrl += `keyword=${encodeURIComponent(urlSearch)}`;
 
-            axiosClient.get(apiUrl)
+            axiosClient.get(apiUrl, { signal: controller.signal })
                 .then(res => {
+                    if (controller.signal.aborted) return;
                     setDoctors(res.data);
-                    if (urlDocId) {
+                    if (urlDocId && res.data.some(doctor => String(doctor.id) === urlDocId)) {
                         setLoadingSlots(true);
                         setSelectedSlot(null);
                         setSelectedDoctor(urlDocId);
@@ -64,9 +97,11 @@ export default function PatientBooking() {
                     }
                     setSlots([]);
                 })
-                .catch(err => console.error(err));
+                .catch(() => { if (!controller.signal.aborted) setDoctorError('Không thể tải danh sách bác sĩ.'); })
+                .finally(() => { if (!controller.signal.aborted) setLoadingDoctors(false); });
+            return () => controller.abort();
         }
-    }, [selectedSpec, urlSearch, urlDocId]);
+    }, [selectedSpec, urlSearch, urlDocId, retry.doctors]);
 
     // 3. Tải Slot trống khi chọn Bác sĩ & Ngày
     useEffect(() => {
@@ -82,14 +117,14 @@ export default function PatientBooking() {
             })
             .catch(err => {
                 if (controller.signal.aborted || err.code === 'ERR_CANCELED') return;
-                console.error("Lỗi lấy slot:", err);
+                setSlotError('Không thể tải khung giờ khám.');
                 setSlots([]);
             })
             .finally(() => {
                 if (!controller.signal.aborted) setLoadingSlots(false);
             });
         return () => controller.abort();
-    }, [selectedDoctor, selectedDate]);
+    }, [selectedDoctor, selectedDate, retry.slots]);
 
     // 4. Đặt lịch
     const handleBook = async () => {
@@ -104,8 +139,9 @@ export default function PatientBooking() {
         if (!selectedSlot) return setError('Vui lòng chọn một khung giờ khám ở Bước 4.');
         if (!reason.trim()) return setError('Vui lòng nhập lý do khám ở Bước 5.');
 
-        if (bookingInFlightRef.current) return;
+        if (bookingInFlightRef.current || !activeQuote) return;
         const payload = { slotId: selectedSlot.id, reason };
+        if (activeQuote.required) payload.quoteVersion = activeQuote.quoteVersion;
         const signature = JSON.stringify(payload);
         if (!bookingAttemptRef.current || bookingAttemptRef.current.signature !== signature) {
             bookingAttemptRef.current = { signature, key: crypto.randomUUID() };
@@ -113,12 +149,18 @@ export default function PatientBooking() {
         bookingInFlightRef.current = true;
         setLoading(true);
         try {
-            await axiosClient.post('/appointments', payload, {
+            const { data } = await axiosClient.post('/appointments', payload, {
+                timeout: 15000,
                 headers: { 'Idempotency-Key': bookingAttemptRef.current.key }
             });
-            alert('Đặt lịch khám thành công! Vui lòng theo dõi trạng thái trong mục "Lịch sử khám".');
+            if (data.status === 'PENDING_PAYMENT') {
+                navigate(paymentPath(data.id), { state: { appointment: data } });
+                return;
+            }
+            toast.success('Đã đặt lịch khám. Theo dõi trạng thái trong Lịch sử khám.');
             navigate('/patient/history');
         } catch (err) {
+            if (['QUOTE_CHANGED', 'QUOTE_REQUIRED'].includes(err.response?.data?.code)) retryQuote();
             // 2. Bắt lỗi 401 (Hết hạn token) hoặc 403 (Không có quyền)
             if (err.response?.status === 401 || err.response?.status === 403) {
                 setError('Phiên đăng nhập đã hết hạn hoặc bạn chưa đăng nhập. Vui lòng đăng nhập lại.');
@@ -131,191 +173,108 @@ export default function PatientBooking() {
         }
     };
 
+    const retryOptions = (key, clear, start) => {
+        clear('');
+        start(true);
+        setRetry(current => ({ ...current, [key]: current[key] + 1 }));
+    };
+    const changeSpecialty = (value) => {
+        setSelectedSpec(value);
+        setSelectedDoctor('');
+        setSelectedSlot(null);
+        setDoctors([]);
+        setSlots([]);
+        setLoadingDoctors(Boolean(value || urlSearch));
+        setLoadingSlots(false);
+        setDoctorError('');
+        setSlotError('');
+        setError('');
+    };
+    const changeSlotCriteria = (doctor, date) => {
+        setSelectedDoctor(doctor);
+        setSelectedDate(date);
+        setSelectedSlot(null);
+        setSlots([]);
+        setError('');
+        setSlotError('');
+        setLoadingSlots(Boolean(doctor && date));
+    };
+
     return (
-        <div className="mc-premium-page mc-booking-page max-w-7xl mx-auto mt-8 p-4 mb-20">
-            <div className="text-lg text-gray-500 mb-6 flex items-center space-x-2">
-                <span className="hover:text-blue-600 cursor-pointer font-medium" onClick={() => navigate('/')}>Trang chủ</span>
-                <span>/</span>
-                <span className="text-blue-600 font-bold">Đặt lịch khám</span>
-            </div>
-
-            <div className="bg-white rounded-3xl shadow-xl border border-gray-100 overflow-hidden">
-                <div className="mc-booking-banner bg-blue-600 p-8 text-white">
-                    <h1 className="text-3xl font-bold mb-2">Phiếu Đăng Ký Khám Bệnh</h1>
-                    <p className="text-blue-100 text-lg">Vui lòng làm theo 5 bước dưới đây để hoàn tất đặt lịch.</p>
-                </div>
-
-                <div className="mc-booking-form p-8 grid grid-cols-1 lg:grid-cols-12 gap-10">
-                    {/* CỘT TRÁI: BƯỚC 1, 2, 3 */}
-                    <div className="lg:col-span-5 space-y-8">
-                        <div>
-                            <label className="flex items-center text-xl font-bold text-gray-800 mb-3">
-                                <span className="w-10 h-10 rounded-full bg-blue-100 text-blue-600 flex items-center justify-center mr-3 text-xl">1</span>
-                                Chọn Chuyên Khoa
-                            </label>
-                            <select
-                                className="w-full bg-gray-50 border-2 border-gray-300 text-gray-900 text-lg font-medium rounded-2xl px-5 py-4 outline-none focus:border-blue-600 focus:ring-4 focus:ring-blue-100 transition-all cursor-pointer"
-                                value={selectedSpec}
-                                onChange={(e) => setSelectedSpec(e.target.value)}
-                            >
-                                <option value="">-- Bấm vào đây để chọn --</option>
-                                {specialties.map(s => (
-                                    <option key={s.id} value={s.id}>{s.name}</option>
-                                ))}
-                            </select>
+        <div className="mc-premium-page mc-booking-page max-w-6xl mx-auto p-4 md:p-8">
+            <nav className="flex flex-wrap gap-2 mb-4 text-sm" aria-label="Đường dẫn">
+                <Link to="/" className="text-blue-700">Trang chủ</Link>
+                <span aria-hidden="true">/</span><span aria-current="page">Đặt lịch khám</span>
+            </nav>
+            <header className="mc-premium-heading">
+                <h1 className="text-3xl font-extrabold">Đặt lịch khám</h1>
+                <p className="mt-2 text-slate-600">Chọn bác sĩ và khung giờ còn trống để gửi yêu cầu đặt lịch.</p>
+            </header>
+            <form className="mc-booking-layout" onSubmit={event => { event.preventDefault(); handleBook(); }}>
+                <section className="mc-panel space-y-4" aria-labelledby="booking-doctor-title">
+                    <h2 id="booking-doctor-title" className="text-xl font-bold">Bác sĩ và ngày khám</h2>
+                    <label className="mc-form-field">Chuyên khoa
+                        <select value={selectedSpec} disabled={loading || loadingSpecialties} onChange={event => changeSpecialty(event.target.value)}>
+                            <option value="">{loadingSpecialties ? 'Đang tải chuyên khoa…' : 'Chọn chuyên khoa'}</option>
+                            {specialties.map(specialty => <option key={specialty.id} value={specialty.id}>{specialty.name}</option>)}
+                        </select>
+                    </label>
+                    {specialtyError && <ClinicNotice tone="error">{specialtyError} <button type="button" className="underline" onClick={() => retryOptions('specialties', setSpecialtyError, setLoadingSpecialties)}>Thử lại</button></ClinicNotice>}
+                    <label className="mc-form-field">Bác sĩ
+                        <select value={selectedDoctor} disabled={loading || loadingDoctors || !selectedSpec}
+                            onChange={event => changeSlotCriteria(event.target.value, selectedDate)}>
+                            <option value="">{loadingDoctors ? 'Đang tải bác sĩ…' : selectedSpec ? 'Chọn bác sĩ' : 'Chọn chuyên khoa trước'}</option>
+                            {doctors.map(doctor => <option key={doctor.id} value={doctor.id}>{doctor.fullName}{doctor.degree ? ' – ' + doctor.degree : ''}</option>)}
+                        </select>
+                    </label>
+                    {doctorError && <ClinicNotice tone="error">{doctorError} <button type="button" className="underline" onClick={() => retryOptions('doctors', setDoctorError, setLoadingDoctors)}>Thử lại</button></ClinicNotice>}
+                    <label className="mc-form-field">Ngày khám
+                        <input type="date" required value={selectedDate} disabled={loading}
+                            min={new Date().toISOString().slice(0, 10)}
+                            onChange={event => changeSlotCriteria(selectedDoctor, event.target.value)} />
+                    </label>
+                </section>
+                <section className="mc-panel space-y-5" aria-labelledby="booking-slot-title">
+                    <h2 id="booking-slot-title" className="text-xl font-bold">Khung giờ khám</h2>
+                    {loadingSlots ? <PageSkeleton compact label="Đang tải khung giờ…" /> : slotError ? (
+                        <ClinicNotice tone="error">{slotError} <button type="button" className="underline" onClick={() => retryOptions('slots', setSlotError, setLoadingSlots)}>Thử lại</button></ClinicNotice>
+                    ) : !selectedDoctor || !selectedDate ? (
+                        <ClinicEmptyState title="Chọn bác sĩ và ngày khám để xem khung giờ." />
+                    ) : slots.length === 0 ? (
+                        <ClinicEmptyState title="Ngày này không còn khung giờ trống.">Hãy chọn ngày hoặc bác sĩ khác.</ClinicEmptyState>
+                    ) : (
+                        <div className="mc-booking-slots" role="group" aria-label="Khung giờ còn trống">
+                            {slots.map(slot => (
+                                <button key={slot.id} type="button" className="mc-slot" aria-pressed={selectedSlot?.id === slot.id} disabled={loading}
+                                    onClick={() => { setQuoteError(''); setError(''); setSelectedSlot(slot); }}>
+                                    {slot.startTime.slice(0, 5)}
+                                </button>
+                            ))}
                         </div>
-
-                        <div>
-                            <label className="flex items-center text-xl font-bold text-gray-800 mb-3">
-                                <span className="w-10 h-10 rounded-full bg-blue-100 text-blue-600 flex items-center justify-center mr-3 text-xl">2</span>
-                                Chọn Bác Sĩ
-                            </label>
-                            <select
-                                className={`w-full bg-gray-50 border-2 border-gray-300 text-gray-900 text-lg font-medium rounded-2xl px-5 py-4 outline-none transition-all cursor-pointer ${
-                                    !selectedSpec ? 'opacity-50 cursor-not-allowed' : 'focus:border-blue-600 focus:ring-4 focus:ring-blue-100'
-                                }`}
-                                value={selectedDoctor}
-                                onChange={(e) => {
-                                        setLoadingSlots(Boolean(e.target.value));
-                                        setSlots([]);
-                                        setSelectedSlot(null);
-                                        setError('');
-                                        setSelectedDoctor(e.target.value);
-                                    }}
-                                disabled={!selectedSpec}
-                            >
-                                <option value="">{selectedSpec ? '-- Chọn bác sĩ khám --' : 'Vui lòng chọn chuyên khoa trước'}</option>
-                                {doctors.map(d => (
-                                    <option key={d.id} value={d.id}>{d.fullName} - {d.degree}</option>
-                                ))}
-                            </select>
-                        </div>
-
-                        <div>
-                            <label className="flex items-center text-xl font-bold text-gray-800 mb-3">
-                                <span className="w-10 h-10 rounded-full bg-blue-100 text-blue-600 flex items-center justify-center mr-3 text-xl">3</span>
-                                Chọn Ngày Khám
-                            </label>
-                            <input
-                                type="date"
-                                className="w-full bg-gray-50 border-2 border-gray-300 text-gray-900 text-lg font-medium rounded-2xl px-5 py-4 outline-none focus:border-blue-600 focus:ring-4 focus:ring-blue-100 transition-all cursor-pointer"
-                                value={selectedDate}
-                                onChange={(e) => {
-                                        setLoadingSlots(Boolean(selectedDoctor && e.target.value));
-                                        setSlots([]);
-                                        setSelectedSlot(null);
-                                        setError('');
-                                        setSelectedDate(e.target.value);
-                                    }}
-                                min={new Date().toISOString().split('T')[0]}
-                            />
-                        </div>
-
-                        <div className="bg-orange-50 border border-orange-200 p-4 rounded-xl flex items-start">
-                            <svg className="w-6 h-6 text-orange-500 mr-2 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path></svg>
-                            <p className="text-orange-700 font-medium">Lưu ý: Bạn cần đặt lịch trước ít nhất 2 tiếng so với giờ khám.</p>
-                        </div>
-                    </div>
-
-                    {/* CỘT PHẢI: BƯỚC 4 & 5 */}
-                    <div className="lg:col-span-7 bg-gray-50 p-6 md:p-8 rounded-3xl border border-gray-200">
-                        <div className="mb-8">
-                            <label className="flex items-center text-xl font-bold text-gray-800 mb-4">
-                                <span className="w-10 h-10 rounded-full bg-blue-100 text-blue-600 flex items-center justify-center mr-3 text-xl">4</span>
-                                Chọn Khung Giờ Khám
-                            </label>
-
-                            {loadingSlots ? (
-                                <div className="flex items-center justify-center p-8 bg-white rounded-2xl border-2 border-dashed border-blue-200 text-blue-600 text-lg font-medium">
-                                    <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-blue-600 mr-3"></div>
-                                    Đang tìm lịch trống...
-                                </div>
-                            ) : !selectedDoctor ? (
-                                <div className="p-8 bg-white border-2 border-dashed border-gray-300 rounded-2xl text-center">
-                                    <p className="text-gray-500 text-lg font-medium">Vui lòng hoàn thành Bước 2 và Bước 3 trước.</p>
-                                </div>
-                            ) : slots.length === 0 ? (
-                                <div className="p-8 bg-red-50 border-2 border-red-200 rounded-2xl text-center">
-                                    <p className="text-red-600 text-lg font-bold">Bác sĩ không có lịch trống trong ngày này.</p>
-                                    <p className="text-red-500 mt-1">Vui lòng chọn ngày khác hoặc bác sĩ khác.</p>
-                                </div>
-                            ) : (
-                                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                                    {slots.map(slot => (
-                                        <button
-                                            key={slot.id}
-                                            onClick={() => setSelectedSlot(slot)}
-                                            className={`py-4 rounded-xl border-2 text-center text-xl font-bold transition-all relative ${
-                                                selectedSlot?.id === slot.id
-                                                    ? 'bg-blue-600 text-white border-blue-600 shadow-lg scale-105'
-                                                    : 'bg-white text-gray-700 border-gray-300 hover:border-blue-400 hover:bg-blue-50'
-                                            }`}
-                                        >
-                                            {slot.startTime.substring(0, 5)}
-                                            {selectedSlot?.id === slot.id && (
-                                                <span className="absolute -top-2 -right-2 bg-green-500 text-white w-6 h-6 rounded-full flex items-center justify-center text-sm border-2 border-white">✓</span>
-                                            )}
-                                        </button>
-                                    ))}
-                                </div>
-                            )}
-                        </div>
-
-                        <div>
-                            <label className="flex items-center text-xl font-bold text-gray-800 mb-3">
-                                <span className="w-10 h-10 rounded-full bg-blue-100 text-blue-600 flex items-center justify-center mr-3 text-xl">5</span>
-                                Lý Do Khám Bệnh
-                            </label>
-                            <textarea
-                                className="w-full bg-white border-2 border-gray-300 text-gray-900 text-lg rounded-2xl px-5 py-4 outline-none focus:border-blue-600 focus:ring-4 focus:ring-blue-100 transition-all h-32 resize-none"
-                                placeholder="Ví dụ: Tôi bị đau đầu, ho và sốt từ hôm qua..."
-                                value={reason}
-                                onChange={(e) => setReason(e.target.value)}
-                            ></textarea>
-                        </div>
-                    </div>
-                </div>
-
-                {/* FOOTER: HIỂN THỊ LỖI VÀ NÚT XÁC NHẬN */}
-                <div className="bg-white p-8 border-t border-gray-100 flex flex-col md:flex-row justify-between items-center">
-                    <div className="mb-4 md:mb-0">
-                        {error && (
-                            <div className="flex items-center">
-                                <p className="text-red-600 font-bold text-lg flex items-center mr-4">
-                                    <svg className="w-6 h-6 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
-                                    {error}
-                                </p>
-                                {/* Nếu lỗi liên quan đến đăng nhập, hiện nút chuyển hướng */}
-                                {(error.includes('đăng nhập') || error.includes('Phiên')) && (
-                                    <Link
-                                        to="/login"
-                                        className="bg-blue-600 text-white px-4 py-2 rounded-lg font-bold hover:bg-blue-700 transition-colors whitespace-nowrap"
-                                    >
-                                        Đăng nhập ngay
-                                    </Link>
-                                )}
-                            </div>
-                        )}
-                        {selectedSlot && (
-                            <p className="text-gray-600 text-lg mt-2">
-                                Bạn đang chọn: <span className="font-bold text-blue-600">Giờ {selectedSlot.startTime.substring(0, 5)} - Ngày {selectedDate.split('-').reverse().join('/')}</span>
-                            </p>
-                        )}
-                    </div>
-                    <button
-                        onClick={handleBook}
-                        disabled={loading}
-                        className="w-full md:w-auto bg-green-600 text-white px-10 py-4 rounded-2xl font-bold text-xl hover:bg-green-700 shadow-xl shadow-green-200 transition-all transform hover:-translate-y-1 flex items-center justify-center disabled:bg-gray-400 disabled:transform-none"
-                    >
-                        {loading ? 'Đang xử lý...' : (
-                            <>
-                                Xác Nhận Đặt Lịch
-                                <svg className="w-6 h-6 ml-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 13l4 4L19 7"></path></svg>
-                            </>
-                        )}
+                    )}
+                    <label className="mc-form-field">Lý do khám
+                        <textarea rows={3} placeholder="Mô tả ngắn gọn lý do khám" value={reason} disabled={loading}
+                            onChange={event => setReason(event.target.value)} />
+                    </label>
+                </section>
+                <section className="mc-panel mc-booking-summary space-y-3" aria-label="Tóm tắt lịch khám">
+                    {selectedSlot && <p className="font-semibold">Giờ {selectedSlot.startTime.slice(0, 5)} · {selectedDate.split('-').reverse().join('/')}</p>}
+                    {slotId && <div className="space-y-2 text-sm" aria-live="polite">
+                        {activeQuote?.required && <>
+                            <p className="mc-booking-quote">Đặt cọc {money(activeQuote.amountVnd, activeQuote.currency)} · Giữ chỗ {activeQuote.holdSeconds / 60} phút</p>
+                            <p>Bác sĩ cần xác nhận sau khi hệ thống ghi nhận thanh toán. Hủy hợp lệ, bác sĩ từ chối hoặc hết hạn xác nhận được hoàn toàn bộ khoản cọc. Vắng mặt không được hoàn cọc.</p>
+                        </>}
+                        {!activeQuote && (quoteError ? <ClinicNotice tone="error">{quoteError} <button type="button" className="underline" onClick={retryQuote}>Thử lại báo giá</button></ClinicNotice>
+                            : <PageSkeleton compact label="Đang lấy báo giá…" />)}
+                    </div>}
+                    {error && <ClinicNotice tone="error">
+                        {error} {(error.includes('đăng nhập') || error.includes('Phiên')) && <Link to="/login" className="underline">Đăng nhập ngay</Link>}
+                    </ClinicNotice>}
+                    <button type="submit" className="mc-button" disabled={loading || !activeQuote}>
+                        {loading ? 'Đang xử lý…' : 'Xác nhận đặt lịch'}
                     </button>
-                </div>
-            </div>
+                </section>
+            </form>
         </div>
     );
 }

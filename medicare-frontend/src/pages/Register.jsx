@@ -3,6 +3,7 @@ import AuthVisual from '../components/AuthVisual';
 import { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import axiosClient from '../api/axiosClient';
+import { ClinicNotice } from '../components/ClinicUI';
 
 export default function Register() {
     const [formData, setFormData] = useState({
@@ -34,44 +35,45 @@ export default function Register() {
     <div className="mc-auth-layout">
         <AuthVisual />
             <div className="mc-auth-form bg-white">
-                <h2 className="text-3xl font-extrabold text-center text-gray-800 mb-2">Tạo tài khoản mới</h2>
-                <p className="text-center text-gray-500 mb-8">Tham gia MediCare để chăm sóc sức khỏe tốt hơn</p>
+                <h1 className="mc-auth-title">Tạo tài khoản mới</h1>
+                <p className="mc-auth-intro">Đăng ký tài khoản bệnh nhân để đặt lịch khám.</p>
 
-                {error && <div className="bg-red-50 text-red-600 p-3 rounded-lg mb-6 text-sm">{error}</div>}
+                {error && <ClinicNotice tone="error">{error}</ClinicNotice>}
 
                 <form onSubmit={handleRegister} className="space-y-5">
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                         <div>
-                            <label className="block text-gray-700 text-sm font-semibold mb-1">Họ và tên <span className="text-red-500">*</span></label>
-                            <input type="text" onChange={(e) => setFormData({...formData, fullName: e.target.value})} className="w-full border border-gray-300 rounded-lg px-4 py-2.5 focus:ring-2 focus:ring-blue-500 outline-none transition-shadow" required />
+                            <label htmlFor="register-name" className="block text-gray-700 text-sm font-semibold mb-1">Họ và tên <span className="text-red-500">*</span></label>
+                            <input id="register-name" type="text" autoComplete="name" onChange={(e) => setFormData({...formData, fullName: e.target.value})} className="w-full border border-gray-300 rounded-lg px-4 py-2.5 focus:ring-2 focus:ring-blue-500 outline-none transition-shadow" required />
                         </div>
                         <div>
-                            <label className="block text-gray-700 text-sm font-semibold mb-1">Email <span className="text-red-500">*</span></label>
-                            <input type="email" onChange={(e) => setFormData({...formData, email: e.target.value})} className="w-full border border-gray-300 rounded-lg px-4 py-2.5 focus:ring-2 focus:ring-blue-500 outline-none transition-shadow" required />
+                            <label htmlFor="register-email" className="block text-gray-700 text-sm font-semibold mb-1">Email <span className="text-red-500">*</span></label>
+                            <input id="register-email" type="email" autoComplete="email" onChange={(e) => setFormData({...formData, email: e.target.value})} className="w-full border border-gray-300 rounded-lg px-4 py-2.5 focus:ring-2 focus:ring-blue-500 outline-none transition-shadow" required />
                         </div>
                         <div>
-                            <label className="block text-gray-700 text-sm font-semibold mb-1">Mật khẩu <span className="text-red-500">*</span></label>
-                            <input type="password" onChange={(e) => setFormData({...formData, password: e.target.value})} className="w-full border border-gray-300 rounded-lg px-4 py-2.5 focus:ring-2 focus:ring-blue-500 outline-none transition-shadow" required minLength={8} />
+                            <label htmlFor="register-password" className="block text-gray-700 text-sm font-semibold mb-1">Mật khẩu <span className="text-red-500">*</span></label>
+                            <input id="register-password" type="password" autoComplete="new-password" aria-describedby="register-password-help" onChange={(e) => setFormData({...formData, password: e.target.value})} className="w-full border border-gray-300 rounded-lg px-4 py-2.5 focus:ring-2 focus:ring-blue-500 outline-none transition-shadow" required minLength={8} />
+                            <small id="register-password-help" className="text-gray-500">Tối thiểu 8 ký tự.</small>
                         </div>
                         <div>
-                            <label className="block text-gray-700 text-sm font-semibold mb-1">Số điện thoại</label>
-                            <input type="text" onChange={(e) => setFormData({...formData, phone: e.target.value})} className="w-full border border-gray-300 rounded-lg px-4 py-2.5 focus:ring-2 focus:ring-blue-500 outline-none transition-shadow" />
+                            <label htmlFor="register-phone" className="block text-gray-700 text-sm font-semibold mb-1">Số điện thoại</label>
+                            <input id="register-phone" type="tel" autoComplete="tel" onChange={(e) => setFormData({...formData, phone: e.target.value})} className="w-full border border-gray-300 rounded-lg px-4 py-2.5 focus:ring-2 focus:ring-blue-500 outline-none transition-shadow" />
                         </div>
                         <div>
-                            <label className="block text-gray-700 text-sm font-semibold mb-1">Ngày sinh</label>
-                            <input type="date" onChange={(e) => setFormData({...formData, dateOfBirth: e.target.value})} className="w-full border border-gray-300 rounded-lg px-4 py-2.5 focus:ring-2 focus:ring-blue-500 outline-none transition-shadow" />
+                            <label htmlFor="register-dob" className="block text-gray-700 text-sm font-semibold mb-1">Ngày sinh</label>
+                            <input id="register-dob" type="date" autoComplete="bday" onChange={(e) => setFormData({...formData, dateOfBirth: e.target.value})} className="w-full border border-gray-300 rounded-lg px-4 py-2.5 focus:ring-2 focus:ring-blue-500 outline-none transition-shadow" />
                         </div>
                         <div>
-                            <label className="block text-gray-700 text-sm font-semibold mb-1">Giới tính</label>
-                            <select onChange={(e) => setFormData({...formData, gender: e.target.value})} className="w-full border border-gray-300 rounded-lg px-4 py-2.5 focus:ring-2 focus:ring-blue-500 outline-none transition-shadow">
+                            <label htmlFor="register-gender" className="block text-gray-700 text-sm font-semibold mb-1">Giới tính</label>
+                            <select id="register-gender" onChange={(e) => setFormData({...formData, gender: e.target.value})} className="w-full border border-gray-300 rounded-lg px-4 py-2.5 focus:ring-2 focus:ring-blue-500 outline-none transition-shadow">
                                 <option value="MALE">Nam</option>
                                 <option value="FEMALE">Nữ</option>
                                 <option value="OTHER">Khác</option>
                             </select>
                         </div>
                         <div className="md:col-span-2">
-                            <label className="block text-gray-700 text-sm font-semibold mb-1">Địa chỉ</label>
-                            <input type="text" onChange={(e) => setFormData({...formData, address: e.target.value})} className="w-full border border-gray-300 rounded-lg px-4 py-2.5 focus:ring-2 focus:ring-blue-500 outline-none transition-shadow" />
+                            <label htmlFor="register-address" className="block text-gray-700 text-sm font-semibold mb-1">Địa chỉ</label>
+                            <input id="register-address" type="text" autoComplete="street-address" onChange={(e) => setFormData({...formData, address: e.target.value})} className="w-full border border-gray-300 rounded-lg px-4 py-2.5 focus:ring-2 focus:ring-blue-500 outline-none transition-shadow" />
                         </div>
                     </div>
                     <button type="submit" disabled={loading} className="w-full bg-blue-600 text-white py-3 rounded-lg font-bold hover:bg-blue-700 shadow-lg shadow-blue-200 transition-all disabled:bg-gray-400 mt-4">

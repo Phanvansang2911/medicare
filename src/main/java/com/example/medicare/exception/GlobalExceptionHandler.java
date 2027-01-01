@@ -23,7 +23,7 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(BusinessException.class)
     public ResponseEntity<ErrorResponse> handleBusiness(BusinessException ex) {
         return ResponseEntity.status(ex.getStatus())
-                .body(ErrorResponse.of(ex.getStatus(), ex.getMessage()));
+                .body(ErrorResponse.of(ex.getStatus(), ex.getCode(), ex.getMessage()));
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
@@ -55,7 +55,8 @@ public class GlobalExceptionHandler {
         String rootMsg = ex.getMostSpecificCause().getMessage();
         String code = "DATA_INTEGRITY_VIOLATION";
         String message = "Dữ liệu đã tồn tại hoặc vi phạm ràng buộc";
-        if (rootMsg != null && rootMsg.contains("uk_appointment_slot")) {
+        if (rootMsg != null && (rootMsg.contains("uk_appointment_slot")
+                || rootMsg.contains("uq_appointments_active_slot"))) {
             code = "SLOT_ALREADY_BOOKED";
             message = "Khung giờ này vừa được người khác đặt. Vui lòng chọn khung giờ khác.";
         }

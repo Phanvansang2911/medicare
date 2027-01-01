@@ -2,6 +2,9 @@ package com.example.medicare.service;
 
 import com.example.medicare.config.BookingProperties;
 import com.example.medicare.entity.Appointment;
+import com.example.medicare.entity.Doctor;
+import com.example.medicare.repository.DepositPaymentRepository;
+import com.example.medicare.repository.DoctorRepository;
 import com.example.medicare.entity.AppointmentStatusHistory;
 import com.example.medicare.entity.Slot;
 import com.example.medicare.enums.AppointmentStatus;
@@ -12,7 +15,6 @@ import com.example.medicare.repository.SlotRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
@@ -36,23 +38,31 @@ class AppointmentExpiryProcessorTest {
     @Mock private AppointmentStatusHistoryRepository historyRepo;
     @Mock private SlotRepository slotRepo;
     @Mock private BookingProperties props;
-    @InjectMocks private AppointmentExpiryProcessor processor;
+    @Mock private DepositPaymentRepository deposits;
+    @Mock private DepositHoldService holds;
+    @Mock private DepositPaymentService payments;
+    @Mock private DoctorRepository doctors;
+    private AppointmentExpiryProcessor processor;
 
     private Appointment appointment;
     private Slot slot;
 
     @BeforeEach
     void setup() {
-        slot = Slot.builder()
+        processor = new AppointmentExpiryProcessor(apptRepo, historyRepo, deposits, holds, payments,
+                new AppointmentSlots(slotRepo, doctors, apptRepo, props));
+        when(holds.now()).thenReturn(Instant.now());
+        slot = Slot.builder().id(15L).doctor(Doctor.builder().active(true).build())
                 .slotDate(LocalDate.now().plusDays(5))
                 .startTime(LocalTime.of(10, 0))
                 .endTime(LocalTime.of(10, 30))
                 .status(SlotStatus.BOOKED).build();
-        appointment = Appointment.builder()
+        appointment = Appointment.builder().id(APPOINTMENT_ID)
                 .status(AppointmentStatus.PENDING)
                 .expiresAt(Instant.now().minusSeconds(3600))
                 .slot(slot).build();
         when(apptRepo.findByIdForUpdate(APPOINTMENT_ID)).thenReturn(Optional.of(appointment));
+        when(slotRepo.findByIdForUpdate(15L)).thenReturn(Optional.of(slot));
         when(props.getMinAdvanceHours()).thenReturn(2);
     }
 
@@ -63,7 +73,7 @@ class AppointmentExpiryProcessorTest {
         assertEquals(SlotStatus.AVAILABLE, slot.getStatus());
         verify(apptRepo).findByIdForUpdate(APPOINTMENT_ID);
         verify(historyRepo).save(any(AppointmentStatusHistory.class));
-        verify(slotRepo).save(slot);
+        verify(slotRepo).findByIdForUpdate(15L);
         verify(apptRepo).save(appointment);
     }
 

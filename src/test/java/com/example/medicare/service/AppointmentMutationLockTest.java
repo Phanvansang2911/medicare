@@ -14,11 +14,13 @@ import com.example.medicare.enums.SlotStatus;
 import com.example.medicare.repository.AppointmentRepository;
 import com.example.medicare.repository.AppointmentStatusHistoryRepository;
 import com.example.medicare.repository.SlotRepository;
+import com.example.medicare.repository.DepositPaymentRepository;
+import com.example.medicare.repository.DoctorRepository;
+import java.time.Instant;
 import com.example.medicare.security.CurrentUserService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.MockedStatic;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -43,7 +45,11 @@ class AppointmentMutationLockTest {
     @Mock private CurrentUserService currentUserService;
     @Mock private BookingProperties props;
     @Mock private NotificationService notifService;
-    @Mock private EmailService emailService;
+    @Mock private DepositPaymentRepository deposits;
+    @Mock private DepositPaymentService payments;
+    @Mock private DepositHoldService depositHoldService;
+    @Mock private DoctorRepository doctors;
+    private AppointmentSlots reservations;
     @Mock private NotificationOutboxService outboxService;
     @Mock private Appointment appointment;
     @Mock private Patient patient;
@@ -51,10 +57,18 @@ class AppointmentMutationLockTest {
     @Mock private User patientUser;
     @Mock private User doctorUser;
     @Mock private Slot slot;
-    @InjectMocks private AppointmentService service;
+    private AppointmentService service;
 
     @BeforeEach
     void setup() {
+        reservations = new AppointmentSlots(slotRepo, doctors, apptRepo, props);
+        service = new AppointmentService(apptRepo, slotRepo, historyRepo, currentUserService, props,
+                notifService, outboxService, null, null, null, null, depositHoldService, deposits, payments, reservations);
+        when(depositHoldService.now()).thenReturn(Instant.now());
+        when(slot.getId()).thenReturn(901L);
+        when(slot.getDoctor()).thenReturn(doctor);
+        when(doctor.isActive()).thenReturn(true);
+        when(slotRepo.findByIdForUpdate(901L)).thenReturn(Optional.of(slot));
         when(apptRepo.findByIdForUpdate(ID)).thenReturn(Optional.of(appointment));
         when(appointment.getPatient()).thenReturn(patient);
         when(patient.getId()).thenReturn(20L);
