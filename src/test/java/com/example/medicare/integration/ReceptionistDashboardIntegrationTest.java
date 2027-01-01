@@ -36,13 +36,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /** Real MySQL integration tests. Disposable medicare_test is recreated with create-drop. */
 @SpringBootTest(properties = {
-        "spring.datasource.url=jdbc:mysql://localhost:3306/medicare_test?useSSL=false&serverTimezone=Asia/Ho_Chi_Minh&allowPublicKeyRetrieval=true",
         "spring.jpa.hibernate.ddl-auto=create-drop",
         "medicare.jwt.secret=medicare-sprint2-test-only-secret-DO-NOT-DEPLOY"
 })
 @ActiveProfiles("test")
 @AutoConfigureMockMvc
-class ReceptionistDashboardIntegrationTest {
+class ReceptionistDashboardIntegrationTest extends IsolatedMySqlTest {
     @Autowired private MockMvc mvc;
     @Autowired private JwtService jwtService;
     @Autowired private UserRepository userRepository;

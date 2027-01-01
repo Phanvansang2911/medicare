@@ -6,6 +6,7 @@ import com.example.medicare.entity.BookingIdempotency;
 import com.example.medicare.entity.Patient;
 import com.example.medicare.exception.BusinessException;
 import com.example.medicare.repository.AppointmentRepository;
+import org.springframework.transaction.annotation.Isolation;
 import com.example.medicare.repository.BookingIdempotencyRepository;
 import com.example.medicare.security.CurrentUserService;
 import lombok.RequiredArgsConstructor;
@@ -35,9 +36,9 @@ public class BookingIdempotencyService {
     private final AppointmentService appointmentService;
     private final CurrentUserService currentUserService;
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public AppointmentResponse book(AppointmentCreateRequest request, String suppliedKey) {
-        if (request == null || request.slotId() == null ||
+        if (request == null || request.slotId() == null || request.slotId() <= 0 ||
                 request.reason() == null || request.reason().isBlank()) {
             throw new BusinessException(HttpStatus.BAD_REQUEST, "Ná»™i dung Ä‘áº·t lá»‹ch khÃ´ng há»£p lá»‡");
         }
@@ -46,8 +47,13 @@ public class BookingIdempotencyService {
             throw new BusinessException(HttpStatus.BAD_REQUEST,
                     "Idempotency-Key pháº£i cÃ³ 8-100 kÃ½ tá»± há»£p lá»‡");
         }
-        Patient patient = currentUserService.getCurrentPatient();
-        String fingerprint = sha256(request.slotId() + "\n" + request.reason());
+        Patient patient = appointmentService.lockPatient(currentUserService.getCurrentPatient().getId());
+        String payload = request.slotId() + "\n" + request.reason();
+        if (request.quoteVersion() != null) {
+            payload = "quote:v1\n" + request.slotId() + "\n" + request.reason().length() + "\n"
+                    + request.reason() + "\n" + request.quoteVersion();
+        }
+        String fingerprint = sha256(payload);
 
         // MySQL InnoDB locks the unique (patient,key) row, including a concurrent
         // duplicate INSERT. A second transaction waits for the first to commit.
@@ -63,16 +69,16 @@ public class BookingIdempotencyService {
                 .lockByPatientAndKey(patient.getId(), key)
                 .orElseThrow(() -> new IllegalStateException("Missing idempotency marker"));
         if (!marker.getPayloadHash().equals(fingerprint)) {
-            throw new BusinessException(HttpStatus.CONFLICT,
-                    "Idempotency-Key Ä‘Ã£ Ä‘Æ°á»£c sá»­ dá»¥ng cho ná»™i dung Ä‘áº·t lá»‹ch khÃ¡c");
+            throw new BusinessException(HttpStatus.CONFLICT, "IDEMPOTENCY_CONFLICT",
+                    "Idempotency-Key đã được dùng với nội dung khác");
         }
         if (marker.getAppointmentId() != null) {
             // Return the same appointment (its current status may have changed).
-            return AppointmentResponse.from(appointmentRepo.findByIdForUpdate(marker.getAppointmentId())
+            return appointmentService.bookingResponse(appointmentRepo.findByIdForUpdate(marker.getAppointmentId())
                     .orElseThrow(() -> new IllegalStateException("Idempotent booking not found")));
         }
 
-        AppointmentResponse result = appointmentService.book(request);
+        AppointmentResponse result = appointmentService.bookForLockedPatient(request, patient);
         marker.setAppointmentId(result.id());
         idempotencyRepo.save(marker);
         return result;

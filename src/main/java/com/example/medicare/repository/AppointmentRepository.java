@@ -23,6 +23,8 @@ public interface AppointmentRepository extends JpaRepository<Appointment, Long> 
     @Query("SELECT a FROM Appointment a WHERE a.id = :id")
     Optional<Appointment> findByIdForUpdate(@Param("id") Long id);
 
+    boolean existsByIdAndPatientId(Long id, Long patientId);
+
     int countByPatientIdAndStatusIn(Long patientId, List<AppointmentStatus> statuses);
 
     // 1. Thêm @EntityGraph cho hàm lấy danh sách của Bệnh nhân
@@ -36,7 +38,7 @@ public interface AppointmentRepository extends JpaRepository<Appointment, Long> 
 
     List<Appointment> findByStatusAndExpiresAtBefore(AppointmentStatus status, Instant now);
     /** Candidate IDs only; processing must re-read each appointment under a write lock. */
-    @Query("SELECT a.id FROM Appointment a WHERE a.status = :status AND a.expiresAt < :now")
+    @Query("SELECT a.id FROM Appointment a WHERE a.status = :status AND a.expiresAt <= :now")
     List<Long> findOverdueIds(@Param("status") AppointmentStatus status,
                               @Param("now") Instant now);
 
@@ -49,7 +51,7 @@ public interface AppointmentRepository extends JpaRepository<Appointment, Long> 
         SELECT a FROM Appointment a
         JOIN FETCH a.slot s
         WHERE a.patient.id = :patientId
-          AND a.status IN ('PENDING','CONFIRMED','ARRIVED')
+          AND a.status IN ('PENDING_PAYMENT','PENDING','CONFIRMED','ARRIVED')
           AND s.slotDate = :date
           AND s.startTime < :endTime
           AND s.endTime > :startTime
@@ -60,6 +62,23 @@ public interface AppointmentRepository extends JpaRepository<Appointment, Long> 
                                                 @Param("startTime") LocalTime startTime,
                                                 @Param("endTime") LocalTime endTime,
                                                 @Param("excludeId") Long excludeId);
+
+    @Query("""
+        SELECT COUNT(a) > 0 FROM Appointment a JOIN a.slot s
+        WHERE a.doctor.id = :doctorId AND s.slotDate = :date
+          AND s.startTime < :endTime AND s.endTime > :startTime
+          AND a.status IN ('PENDING_PAYMENT','PENDING','CONFIRMED','ARRIVED')
+          AND (:excludeId IS NULL OR a.id <> :excludeId)
+    """)
+    boolean hasDoctorOverlap(@Param("doctorId") Long doctorId, @Param("date") LocalDate date,
+                             @Param("startTime") LocalTime startTime, @Param("endTime") LocalTime endTime,
+                             @Param("excludeId") Long excludeId);
+
+    @Query("""
+        SELECT COUNT(a) > 0 FROM Appointment a WHERE a.slot.id = :slotId AND a.id <> :appointmentId
+          AND a.status IN ('PENDING_PAYMENT','PENDING','CONFIRMED','ARRIVED','COMPLETED','NO_SHOW')
+    """)
+    boolean hasOtherSlotOwner(@Param("slotId") Long slotId, @Param("appointmentId") Long appointmentId);
 
     // 3. ĐÃ THÊM ĐẦY ĐỦ JOIN FETCH CHO BÁC SĨ VÀ BỆNH NHÂN
     @Query("""
@@ -72,6 +91,7 @@ public interface AppointmentRepository extends JpaRepository<Appointment, Long> 
         JOIN FETCH d.specialty ds
         WHERE a.doctor.id = :doctorId
           AND s.slotDate = :date
+          AND a.status <> 'PENDING_PAYMENT'
           AND (:status IS NULL OR a.status = :status)
         ORDER BY s.startTime
     """)
@@ -84,6 +104,7 @@ public interface AppointmentRepository extends JpaRepository<Appointment, Long> 
     @Query(value = """
             SELECT a FROM Appointment a JOIN a.slot s
             WHERE s.slotDate = :date
+              AND a.status <> 'PENDING_PAYMENT'
               AND (:status IS NULL OR a.status = :status)
               AND (:doctorId IS NULL OR a.doctor.id = :doctorId)
             ORDER BY s.startTime ASC, a.id ASC
@@ -91,6 +112,7 @@ public interface AppointmentRepository extends JpaRepository<Appointment, Long> 
            countQuery = """
             SELECT COUNT(a) FROM Appointment a JOIN a.slot s
             WHERE s.slotDate = :date
+              AND a.status <> 'PENDING_PAYMENT'
               AND (:status IS NULL OR a.status = :status)
               AND (:doctorId IS NULL OR a.doctor.id = :doctorId)
             """)

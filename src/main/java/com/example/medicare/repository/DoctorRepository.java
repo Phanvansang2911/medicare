@@ -11,6 +11,10 @@ import java.util.Optional;
 
 public interface DoctorRepository extends JpaRepository<Doctor, Long> {
 
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT d FROM Doctor d WHERE d.id = :id")
+    Optional<Doctor> findByIdForBooking(@Param("id") Long id);
+
     @EntityGraph(attributePaths = {"user", "specialty"})
     Optional<Doctor> findByUserId(Long userId);
 

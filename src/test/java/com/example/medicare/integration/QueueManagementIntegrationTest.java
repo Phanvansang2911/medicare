@@ -29,14 +29,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /** MySQL-only integration tests. Run exclusively against disposable medicare_test. */
 @SpringBootTest(properties = {
-        "spring.datasource.url=jdbc:mysql://localhost:3306/medicare_test?useSSL=false&serverTimezone=Asia/Ho_Chi_Minh&allowPublicKeyRetrieval=true",
         "spring.jpa.hibernate.ddl-auto=create-drop",
         "medicare.jwt.secret=medicare-sprint2-queue-test-secret-DO-NOT-DEPLOY",
         "medicare.booking.checkin-minutes-before=1440"
 })
 @ActiveProfiles("test")
 @AutoConfigureMockMvc
-class QueueManagementIntegrationTest {
+class QueueManagementIntegrationTest extends IsolatedMySqlTest {
     @Autowired private MockMvc mvc;
     @Autowired private JwtService jwtService;
     @Autowired private UserRepository users;

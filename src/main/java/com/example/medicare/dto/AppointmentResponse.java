@@ -1,6 +1,9 @@
 package com.example.medicare.dto;
 
 import com.example.medicare.entity.Appointment;
+import com.example.medicare.entity.DepositPayment;
+import com.example.medicare.enums.DepositStatus;
+import com.fasterxml.jackson.annotation.JsonInclude;
 
 import java.time.Instant;
 import java.time.LocalDate;
@@ -26,9 +29,24 @@ public record AppointmentResponse(
         Instant bookedAt,
         Instant confirmedAt,
         Instant arrivedAt,
-        Instant completedAt
+        Instant completedAt,
+        @JsonInclude(JsonInclude.Include.NON_NULL) DepositSummary deposit,
+        @JsonInclude(JsonInclude.Include.NON_NULL) Instant serverTime,
+        @JsonInclude(JsonInclude.Include.NON_NULL) Long depositId
 ) {
     public static AppointmentResponse from(Appointment a) {
+        return from(a, null, null);
+    }
+
+    public static AppointmentResponse from(Appointment a, DepositPayment payment, Instant now) {
+        return from(a, payment, now, null);
+    }
+
+    public static AppointmentResponse forAdmin(Appointment appointment, Long depositId) {
+        return from(appointment, null, null, depositId);
+    }
+
+    private static AppointmentResponse from(Appointment a, DepositPayment payment, Instant now, Long depositId) {
         return new AppointmentResponse(
                 a.getId(),
                 a.getSlot().getId(),
@@ -49,7 +67,14 @@ public record AppointmentResponse(
                 a.getBookedAt(),
                 a.getConfirmedAt(),
                 a.getArrivedAt(),
-                a.getCompletedAt()
+                a.getCompletedAt(),
+                payment == null ? null : new DepositSummary(payment.getStatus(), payment.getAmount(),
+                        payment.getCurrency(), payment.getExpiresAt(), payment.getPaidAt()),
+                payment == null ? null : now,
+                depositId
         );
     }
+
+    public record DepositSummary(DepositStatus status, long amountVnd, String currency,
+                                 Instant holdExpiresAt, Instant paidAt) {}
 }

@@ -29,14 +29,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /** Uses MySQL and disposable medicare_test. Never point this test at a valuable DB. */
 @SpringBootTest(properties = {
-        "spring.datasource.url=jdbc:mysql://localhost:3306/medicare_test?useSSL=false&serverTimezone=Asia/Ho_Chi_Minh&allowPublicKeyRetrieval=true",
         "spring.jpa.hibernate.ddl-auto=create-drop",
         "medicare.jwt.secret=medicare-sprint2-doctor-workflow-test-secret-DO-NOT-DEPLOY",
         "medicare.booking.checkin-minutes-before=1440"
 })
 @ActiveProfiles("test")
 @AutoConfigureMockMvc
-class DoctorVisitWorkflowIntegrationTest {
+class DoctorVisitWorkflowIntegrationTest extends IsolatedMySqlTest {
     @Autowired private MockMvc mvc;
     @Autowired private JwtService jwt;
     @Autowired private UserRepository users;

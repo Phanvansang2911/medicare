@@ -1,12 +1,11 @@
-# TEST PROFILE ONLY. The test database is disposable: Hibernate creates and drops its tables.
+# The integration-test guard supplies and verifies the isolated datasource before Hibernate starts.
 spring:
   datasource:
-    url: jdbc:mysql://localhost:3306/medicare_test?useSSL=false&serverTimezone=Asia/Ho_Chi_Minh&allowPublicKeyRetrieval=true
-    username: ${TEST_DB_USERNAME:${DB_USERNAME:root}}
-    password: ${TEST_DB_PASSWORD:${DB_PASSWORD:}}
+    url: jdbc:mysql://127.0.0.1:1/disabled
+    username: disabled
   jpa:
     hibernate:
-      ddl-auto: create-drop
+      ddl-auto: none
     show-sql: false
 
 medicare:

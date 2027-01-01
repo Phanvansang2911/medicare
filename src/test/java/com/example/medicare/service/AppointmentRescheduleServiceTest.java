@@ -13,17 +13,19 @@ import com.example.medicare.exception.BusinessException;
 import com.example.medicare.repository.AppointmentRepository;
 import com.example.medicare.repository.AppointmentStatusHistoryRepository;
 import com.example.medicare.repository.SlotRepository;
+import com.example.medicare.repository.DepositPaymentRepository;
+import com.example.medicare.repository.DoctorRepository;
+import com.example.medicare.repository.PatientRepository;
 import com.example.medicare.security.CurrentUserService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.MockedStatic;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
-import org.springframework.test.util.ReflectionTestUtils;
+import java.time.Instant;
 
 import java.time.LocalDate;
 import java.time.LocalTime;
@@ -49,7 +51,10 @@ class AppointmentRescheduleServiceTest {
     @Mock private CurrentUserService currentUserService;
     @Mock private BookingProperties props;
     @Mock private NotificationService notifService;
-    @Mock private EmailService emailService;
+    @Mock private DepositPaymentRepository deposits;
+    @Mock private DepositHoldService depositHoldService;
+    @Mock private DoctorRepository doctors;
+    @Mock private PatientRepository patients;
     @Mock private Appointment appointment;
     @Mock private Patient patient;
     @Mock private Doctor doctor;
@@ -57,10 +62,24 @@ class AppointmentRescheduleServiceTest {
     @Mock private Slot newSlot;
     @Mock private RescheduleRequest request;
 
-    @InjectMocks private AppointmentService service;
+    private AppointmentService service;
+    private AppointmentSlots reservations;
+    private Instant now;
 
     @BeforeEach
     void setup() {
+        now = Instant.now();
+        reservations = new AppointmentSlots(slotRepo, doctors, apptRepo, props);
+        service = new AppointmentService(apptRepo, slotRepo, historyRepo, currentUserService, props,
+                notifService, null, null, null, null, patients, depositHoldService, deposits, null, reservations);
+        when(depositHoldService.now()).thenReturn(now);
+        when(patients.findByIdForUpdate(PATIENT_ID)).thenReturn(Optional.of(patient));
+        when(newSlot.getId()).thenReturn(NEW_SLOT_ID);
+        when(oldSlot.getDoctor()).thenReturn(doctor);
+        when(doctor.getId()).thenReturn(6L);
+        when(doctors.findByIdForBooking(6L)).thenReturn(Optional.of(doctor));
+        when(slotRepo.findDoctorId(NEW_SLOT_ID)).thenReturn(Optional.of(6L));
+        when(slotRepo.findByIdForUpdate(OLD_SLOT_ID)).thenReturn(Optional.of(oldSlot));
         when(currentUserService.getCurrentPatient()).thenReturn(patient);
         when(apptRepo.findByIdForUpdate(APPOINTMENT_ID)).thenReturn(Optional.of(appointment));
         when(appointment.getId()).thenReturn(APPOINTMENT_ID);
@@ -93,7 +112,7 @@ class AppointmentRescheduleServiceTest {
     void validConfirmedRescheduleLocksAndMovesBothSlots() {
         try (MockedStatic<AppointmentResponse> response = mockStatic(AppointmentResponse.class)) {
             AppointmentResponse expected = mock(AppointmentResponse.class);
-            response.when(() -> AppointmentResponse.from(appointment)).thenReturn(expected);
+            response.when(() -> AppointmentResponse.from(appointment, null, now)).thenReturn(expected);
             assertSame(expected, service.rescheduleByPatient(APPOINTMENT_ID, request));
         }
         verify(apptRepo).findByIdForUpdate(APPOINTMENT_ID);
@@ -111,7 +130,7 @@ class AppointmentRescheduleServiceTest {
     void pendingRescheduleKeepsPendingStatus() {
         when(appointment.getStatus()).thenReturn(AppointmentStatus.PENDING);
         try (MockedStatic<AppointmentResponse> response = mockStatic(AppointmentResponse.class)) {
-            response.when(() -> AppointmentResponse.from(appointment))
+            response.when(() -> AppointmentResponse.from(appointment, null, now))
                     .thenReturn(mock(AppointmentResponse.class));
             service.rescheduleByPatient(APPOINTMENT_ID, request);
         }
@@ -178,10 +197,11 @@ class AppointmentRescheduleServiceTest {
     @Test
     void releasingExpiredBookingWindowBlocksOldSlot() {
         Slot closingSlot = mock(Slot.class);
+        when(closingSlot.getDoctor()).thenReturn(doctor);
         when(closingSlot.getStatus()).thenReturn(SlotStatus.BOOKED);
         when(closingSlot.getSlotDate()).thenReturn(LocalDate.now());
         when(closingSlot.getStartTime()).thenReturn(LocalTime.now().plusMinutes(15));
-        ReflectionTestUtils.invokeMethod(service, "releaseSlot", closingSlot);
+        reservations.releaseLocked(closingSlot, APPOINTMENT_ID, now);
         verify(closingSlot).setStatus(SlotStatus.BLOCKED);
     }
 
@@ -189,7 +209,7 @@ class AppointmentRescheduleServiceTest {
     void doesNotUnblockManuallyBlockedSlot() {
         Slot blockedSlot = mock(Slot.class);
         when(blockedSlot.getStatus()).thenReturn(SlotStatus.BLOCKED);
-        ReflectionTestUtils.invokeMethod(service, "releaseSlot", blockedSlot);
+        reservations.releaseLocked(blockedSlot, APPOINTMENT_ID, now);
         verify(blockedSlot, never()).setStatus(any(SlotStatus.class));
         verify(slotRepo, never()).save(blockedSlot);
     }
@@ -197,10 +217,11 @@ class AppointmentRescheduleServiceTest {
     @Test
     void releasingFutureSlotMakesItAvailable() {
         Slot futureSlot = mock(Slot.class);
+        when(futureSlot.getDoctor()).thenReturn(doctor);
         when(futureSlot.getStatus()).thenReturn(SlotStatus.BOOKED);
         when(futureSlot.getSlotDate()).thenReturn(LocalDate.now().plusDays(3));
         when(futureSlot.getStartTime()).thenReturn(LocalTime.of(9, 0));
-        ReflectionTestUtils.invokeMethod(service, "releaseSlot", futureSlot);
+        reservations.releaseLocked(futureSlot, APPOINTMENT_ID, now);
         verify(futureSlot).setStatus(SlotStatus.AVAILABLE);
     }
 }

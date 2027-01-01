@@ -4,11 +4,12 @@ import java.util.Map;
 import java.util.Set;
 
 public enum AppointmentStatus {
-    PENDING, CONFIRMED, ARRIVED, COMPLETED,
+    PENDING_PAYMENT, PENDING, CONFIRMED, ARRIVED, COMPLETED,
     REJECTED, CANCELLED, NO_SHOW, EXPIRED;
 
     // Định nghĩa các trạng thái được phép chuyển sang
     private static final Map<AppointmentStatus, Set<AppointmentStatus>> ALLOWED = Map.of(
+            PENDING_PAYMENT, Set.of(PENDING, CANCELLED, EXPIRED),
             PENDING,   Set.of(CONFIRMED, REJECTED, CANCELLED, EXPIRED),
             CONFIRMED, Set.of(PENDING, ARRIVED, CANCELLED, NO_SHOW),
             ARRIVED,   Set.of(COMPLETED),

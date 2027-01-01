@@ -41,5 +41,6 @@ public class Slot {
     private SlotStatus status = SlotStatus.AVAILABLE;
 
     @Version
+    @Column(nullable = false)
     private Long version;
 }

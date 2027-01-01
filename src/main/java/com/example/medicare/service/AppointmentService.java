@@ -5,6 +5,7 @@ import com.example.medicare.dto.*;
 import com.example.medicare.entity.*;
 import com.example.medicare.enums.AppointmentStatus;
 import com.example.medicare.enums.NotificationType;
+import com.example.medicare.enums.DepositStatus;
 import com.example.medicare.enums.SlotStatus;
 import com.example.medicare.exception.BusinessException;
 import com.example.medicare.repository.*;
@@ -17,12 +18,16 @@ import org.springframework.http.HttpStatus;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.annotation.Isolation;
 
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 @Slf4j
 @Service
@@ -39,129 +44,173 @@ public class AppointmentService {
     private final ClinicalRegistrationService clinicalRegistrationService;
     private final DoctorVisitWorkflowService doctorVisitWorkflowService;
     private final AppointmentExpiryProcessor expiryProcessor;
+    private final PatientRepository patientRepo;
+    private final DepositHoldService depositHoldService;
+    private final DepositPaymentRepository deposits;
+    private final DepositPaymentService payments;
+    private final AppointmentSlots reservations;
 
     // ============ PATIENT ============
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public AppointmentResponse book(AppointmentCreateRequest req) {
-        Patient patient = currentUserService.getCurrentPatient();
-        Slot slot = slotRepo.findByIdForUpdate(req.slotId())
-                .orElseThrow(() -> new BusinessException(HttpStatus.NOT_FOUND, "Không tìm thấy khung giờ"));
+        return bookForLockedPatient(req, lockPatient(currentUserService.getCurrentPatient().getId()));
+    }
 
-        validateBookingRules(patient, slot);
+    Patient lockPatient(Long id) {
+        return patientRepo.findByIdForUpdate(id)
+                .orElseThrow(() -> new BusinessException(HttpStatus.NOT_FOUND, "Không tìm thấy bệnh nhân"));
+    }
 
-        // 1. Đổi slot -> BOOKED
+    AppointmentResponse bookForLockedPatient(AppointmentCreateRequest req, Patient patient) {
+        reservations.lockDestinationDoctor(req.slotId());
+        Slot slot = reservations.lock(req.slotId());
+        Instant bookedAt = depositHoldService.now();
+        DepositHoldService.HoldTerms terms = depositHoldService.checkQuote(slot, req.quoteVersion(), bookedAt);
+        validateBookingRules(patient, slot, terms == null);
+        reservations.requireNoDoctorOverlap(slot, null);
+
         slot.setStatus(SlotStatus.BOOKED);
-        slotRepo.save(slot);
+        AppointmentStatus initial = terms == null ? AppointmentStatus.PENDING : AppointmentStatus.PENDING_PAYMENT;
+        Appointment appointment = apptRepo.save(Appointment.builder()
+                .slot(slot).patient(patient).doctor(slot.getDoctor()).status(initial).reason(req.reason())
+                .bookedAt(bookedAt).expiresAt(terms == null ? computeExpiry(slot) : null).build());
+        saveHistory(appointment, null, initial, currentUserService.getCurrentUser(),
+                terms == null ? "Đặt lịch" : "Giữ chỗ đặt cọc");
+        if (terms != null) {
+            return AppointmentResponse.from(appointment, depositHoldService.createForAppointment(appointment, terms), bookedAt);
+        }
 
-        // 2. Tạo appointment
-        Appointment appt = Appointment.builder()
-                .slot(slot)
-                .patient(patient)
-                .doctor(slot.getDoctor())
-                .status(AppointmentStatus.PENDING)
-                .reason(req.reason())
-                .bookedAt(Instant.now())
-                .expiresAt(computeExpiry(slot))
-                .build();
-
-        appt = apptRepo.save(appt);
-        saveHistory(appt, null, AppointmentStatus.PENDING, currentUserService.getCurrentUser(), "Đặt lịch");
-
-        notifService.push(appt.getDoctor().getUser(), NotificationType.APPOINTMENT_BOOKED,
+        notifService.push(appointment.getDoctor().getUser(), NotificationType.APPOINTMENT_BOOKED,
                 "Có lịch hẹn mới",
                 "Bệnh nhân " + patient.getUser().getFullName() + " đặt lịch " + slot.getSlotDate()
                         + " " + slot.getStartTime());
-
-        return AppointmentResponse.from(appt);
+        return AppointmentResponse.from(appointment);
     }
 
+    AppointmentResponse bookingResponse(Appointment appointment) {
+        return AppointmentResponse.from(appointment, deposits.findByAppointmentId(appointment.getId()).orElse(null),
+                depositHoldService.now());
+    }
+
+    @Transactional(readOnly = true)
     public Page<AppointmentResponse> myAppointments(int page, int size) {
-        Patient p = currentUserService.getCurrentPatient();
-        return apptRepo.findByPatientIdOrderByBookedAtDesc(p.getId(), PageRequest.of(page, size))
-                .map(AppointmentResponse::from);
+        Patient patient = currentUserService.getCurrentPatient();
+        Page<Appointment> appointments = apptRepo.findByPatientIdOrderByBookedAtDesc(
+                patient.getId(), PageRequest.of(page, size));
+        List<Long> ids = appointments.getContent().stream().map(Appointment::getId).toList();
+        Map<Long, DepositPayment> byAppointment = ids.isEmpty() ? Map.of()
+                : deposits.findByAppointmentIdIn(ids).stream()
+                        .collect(Collectors.toMap(d -> d.getAppointment().getId(), Function.identity()));
+        Instant now = depositHoldService.now();
+        return appointments.map(a -> AppointmentResponse.from(a, byAppointment.get(a.getId()), now));
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public AppointmentResponse cancelByPatient(Long id, CancelRequest req) {
-        Appointment a = apptRepo.findByIdForUpdate(id)
+        Appointment appointment = apptRepo.findByIdForUpdate(id)
                 .orElseThrow(() -> new BusinessException(HttpStatus.NOT_FOUND, "Không tìm thấy lịch"));
-        Patient p = currentUserService.getCurrentPatient();
-
-        if (!a.getPatient().getId().equals(p.getId())) {
+        Patient patient = currentUserService.getCurrentPatient();
+        if (!appointment.getPatient().getId().equals(patient.getId())) {
             throw new BusinessException(HttpStatus.FORBIDDEN, "Không có quyền hủy");
         }
-        if (a.getStatus() != AppointmentStatus.PENDING && a.getStatus() != AppointmentStatus.CONFIRMED) {
+        AppointmentStatus status = appointment.getStatus();
+        if (status != AppointmentStatus.PENDING_PAYMENT && status != AppointmentStatus.PENDING
+                && status != AppointmentStatus.CONFIRMED) {
+            if (status == AppointmentStatus.CANCELLED || status == AppointmentStatus.EXPIRED) {
+                DepositPayment existing = deposits.findByAppointmentId(id).orElse(null);
+                if (existing != null && status == AppointmentStatus.CANCELLED) {
+                    return AppointmentResponse.from(appointment, existing, depositHoldService.now());
+                }
+                if (existing != null && existing.getStatus() == DepositStatus.EXPIRED) {
+                    throw new BusinessException(HttpStatus.CONFLICT, "HOLD_EXPIRED", "Đã hết hạn giữ chỗ");
+                }
+            }
             throw new BusinessException("Không thể hủy ở trạng thái này");
         }
-        if (a.getStatus() == AppointmentStatus.CONFIRMED && !canModifyBeforeStart(a, props.getCancelMinHours())) {
+
+        Slot slot = reservations.lock(appointment.getSlot().getId());
+        DepositPayment deposit = deposits.findByAppointmentIdForUpdate(id).orElse(null);
+        Instant now = depositHoldService.now();
+        if (status == AppointmentStatus.PENDING_PAYMENT) {
+            if (deposit == null || deposit.getStatus() != DepositStatus.PENDING || !deposit.getExpiresAt().isAfter(now)) {
+                throw new BusinessException(HttpStatus.CONFLICT, "HOLD_EXPIRED", "Đã hết hạn giữ chỗ");
+            }
+            payments.closeHold(deposit, false, now);
+        } else if (status == AppointmentStatus.CONFIRMED && !canModifyBeforeStart(appointment, deposit, now)) {
             throw new BusinessException("Chỉ được hủy trước giờ khám " + props.getCancelMinHours() + " giờ");
         }
 
-        transition(a, AppointmentStatus.CANCELLED, currentUserService.getCurrentUser(), "Bệnh nhân hủy: " + req.reason());
-        a.setCancelReason(req.reason());
-        a.setCancelledAt(Instant.now());
-        releaseSlot(a.getSlot());
-        apptRepo.save(a);
-
-        return AppointmentResponse.from(a);
+        transition(appointment, AppointmentStatus.CANCELLED, currentUserService.getCurrentUser(),
+                "Bệnh nhân hủy: " + req.reason());
+        appointment.setCancelReason(req.reason());
+        appointment.setCancelledAt(now);
+        reservations.releaseLocked(slot, id, now);
+        apptRepo.save(appointment);
+        payments.requestRefundForApplied(deposit, DepositRefund.Reason.PATIENT_CANCELLED, now);
+        return AppointmentResponse.from(appointment, deposit, now);
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public AppointmentResponse rescheduleByPatient(Long id, RescheduleRequest req) {
         if (req == null || req.newSlotId() == null) {
             throw new BusinessException("Khung giờ mới không hợp lệ");
         }
-
-        // Serialize reschedule requests for the same appointment.
-        Appointment a = apptRepo.findByIdForUpdate(id)
+        Patient patient = lockPatient(currentUserService.getCurrentPatient().getId());
+        Appointment appointment = apptRepo.findByIdForUpdate(id)
                 .orElseThrow(() -> new BusinessException(HttpStatus.NOT_FOUND, "Không tìm thấy lịch"));
-        Patient patient = currentUserService.getCurrentPatient();
-
-        if (!a.getPatient().getId().equals(patient.getId())) {
+        if (!appointment.getPatient().getId().equals(patient.getId())) {
             throw new BusinessException(HttpStatus.FORBIDDEN, "Không có quyền đổi lịch này");
         }
-        if (a.getStatus() != AppointmentStatus.PENDING && a.getStatus() != AppointmentStatus.CONFIRMED) {
+        AppointmentStatus previous = appointment.getStatus();
+        if (previous != AppointmentStatus.PENDING && previous != AppointmentStatus.CONFIRMED) {
             throw new BusinessException("Không thể đổi lịch ở trạng thái này");
         }
-        if (!canModifyBeforeStart(a, props.getCancelMinHours())) {
-            throw new BusinessException("Chỉ được đổi lịch trước giờ khám ít nhất "
-                    + props.getCancelMinHours() + " giờ");
-        }
-
-        Slot oldSlot = a.getSlot();
-        if (oldSlot.getId().equals(req.newSlotId())) {
+        Long oldSlotId = appointment.getSlot().getId();
+        Long newSlotId = req.newSlotId();
+        if (oldSlotId.equals(newSlotId)) {
             throw new BusinessException("Khung giờ mới phải khác khung giờ hiện tại");
         }
 
-        // Lock the destination slot to prevent double booking of that slot.
-        Slot newSlot = slotRepo.findByIdForUpdate(req.newSlotId())
-                .orElseThrow(() -> new BusinessException(HttpStatus.NOT_FOUND, "Không tìm thấy khung giờ mới"));
-        validateRescheduleSlot(patient, newSlot, a.getId());
+        reservations.lockDestinationDoctor(newSlotId);
+        Slot first = reservations.lock(Math.min(oldSlotId, newSlotId));
+        Slot second = reservations.lock(Math.max(oldSlotId, newSlotId));
+        Slot oldSlot = oldSlotId.equals(first.getId()) ? first : second;
+        Slot newSlot = newSlotId.equals(first.getId()) ? first : second;
+        DepositPayment deposit = deposits.findByAppointmentIdForUpdate(id).orElse(null);
+        Instant now = depositHoldService.now();
+        if (!canModifyBeforeStart(appointment, deposit, now)) {
+            throw new BusinessException("Chỉ được đổi lịch trước giờ khám ít nhất " + props.getCancelMinHours() + " giờ");
+        }
+        if (deposit != null && deposit.getStatus() != DepositStatus.PAID) {
+            throw new BusinessException(HttpStatus.CONFLICT, "INVALID_APPOINTMENT_STATE", "Khoản cọc chưa được xác nhận");
+        }
+        if (deposit != null && previous == AppointmentStatus.PENDING
+                && (appointment.getExpiresAt() == null || !appointment.getExpiresAt().isAfter(now))) {
+            throw new BusinessException(HttpStatus.CONFLICT, "INVALID_APPOINTMENT_STATE", "Lịch đã hết hạn xác nhận");
+        }
+        DepositPolicySnapshot policy = deposit == null ? null : depositHoldService.policyFor(deposit);
+        validateRescheduleSlot(patient, newSlot, id, policy, now);
+        reservations.requireNoDoctorOverlap(newSlot, id);
 
-        // All following changes share one transaction; any RuntimeException rolls them back.
         newSlot.setStatus(SlotStatus.BOOKED);
         slotRepo.save(newSlot);
-
-        AppointmentStatus oldStatus = a.getStatus();
-        a.setSlot(newSlot);
-        a.setDoctor(newSlot.getDoctor());
-        a.setExpiresAt(computeExpiry(newSlot));
-        a.setConfirmedAt(null);
+        appointment.setSlot(newSlot);
+        appointment.setDoctor(newSlot.getDoctor());
+        appointment.setExpiresAt(policy == null ? computeExpiry(newSlot)
+                : policy.confirmBy(now, DepositHoldService.slotStart(newSlot)));
+        appointment.setConfirmedAt(null);
 
         String note = "Bệnh nhân đổi lịch sang " + newSlot.getSlotDate() + " " + newSlot.getStartTime();
-        if (oldStatus == AppointmentStatus.CONFIRMED) {
-            transition(a, AppointmentStatus.PENDING, currentUserService.getCurrentUser(), note);
+        if (previous == AppointmentStatus.CONFIRMED) {
+            transition(appointment, AppointmentStatus.PENDING, currentUserService.getCurrentUser(), note);
         } else {
-            saveHistory(a, oldStatus, AppointmentStatus.PENDING, currentUserService.getCurrentUser(), note);
+            saveHistory(appointment, previous, AppointmentStatus.PENDING, currentUserService.getCurrentUser(), note);
         }
-
-        // Do not reopen old slots that are already past the online booking cutoff.
-        releaseSlot(oldSlot);
-        apptRepo.save(a);
-        return AppointmentResponse.from(a);
+        reservations.releaseLocked(oldSlot, id, now);
+        apptRepo.save(appointment);
+        return AppointmentResponse.from(appointment, deposit, now);
     }
-
 
     // ============ DOCTOR ============
 
@@ -173,29 +222,32 @@ public class AppointmentService {
 
     @Transactional(readOnly = true)
     public Page<AppointmentResponse> adminGetAllAppointments(int page, int size) {
-        return apptRepo.findAllForAdmin(PageRequest.of(page, size))
-                .map(AppointmentResponse::from);
+        Page<Appointment> appointments = apptRepo.findAllForAdmin(PageRequest.of(page, size));
+        List<Long> ids = appointments.getContent().stream().map(Appointment::getId).toList();
+        Map<Long, Long> depositIds = ids.isEmpty() ? Map.of() : deposits.findByAppointmentIdIn(ids).stream()
+                .collect(Collectors.toMap(deposit -> deposit.getAppointment().getId(), DepositPayment::getId));
+        return appointments.map(appointment -> AppointmentResponse.forAdmin(appointment, depositIds.get(appointment.getId())));
     }
 
     @Transactional
     public AppointmentResponse confirm(Long id) {
         Appointment a = requireDoctorOwns(id);
         requireStatus(a, AppointmentStatus.PENDING);
-        // A doctor must not confirm an already expired pending booking,
-        // even if the scheduled expiry job has not processed it yet.
-        if (a.getExpiresAt() != null && !a.getExpiresAt().isAfter(Instant.now())) {
-            throw new BusinessException("Lá»‹ch háº¹n Ä‘Ã£ háº¿t háº¡n xÃ¡c nháº­n");
+        Instant now = depositHoldService.now();
+        DepositPayment deposit = deposits.findByAppointmentId(id).orElse(null);
+        if ((deposit != null && (deposit.getStatus() != DepositStatus.PAID || a.getExpiresAt() == null))
+                || (a.getExpiresAt() != null && !a.getExpiresAt().isAfter(now))) {
+            throw new BusinessException("Lịch hẹn không còn đủ điều kiện xác nhận");
         }
-
         transition(a, AppointmentStatus.CONFIRMED, currentUserService.getCurrentUser(), "Bác sĩ xác nhận");
-        a.setConfirmedAt(Instant.now());
+        a.setConfirmedAt(now);
+
         apptRepo.save(a);
 
         notifService.push(a.getPatient().getUser(), NotificationType.APPOINTMENT_CONFIRMED,
                 "Lịch hẹn đã được xác nhận",
                 "Bác sĩ " + a.getDoctor().getUser().getFullName() + " đã xác nhận lịch khám của bạn.");
 
-        String patientEmail = a.getPatient().getUser().getEmail();
         String subject = "MediCare - Lịch khám đã được xác nhận";
         String body = "Chào " + a.getPatient().getUser().getFullName() + ",\n\n" +
                 "Bác sĩ " + a.getDoctor().getUser().getFullName() + " đã xác nhận lịch khám của bạn.\n" +
@@ -206,15 +258,19 @@ public class AppointmentService {
         return AppointmentResponse.from(a);
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public AppointmentResponse reject(Long id, RejectRequest req) {
         Appointment a = requireDoctorOwns(id);
         requireStatus(a, AppointmentStatus.PENDING);
 
         transition(a, AppointmentStatus.REJECTED, currentUserService.getCurrentUser(), "Bác sĩ từ chối: " + req.reason());
         a.setRejectReason(req.reason());
-        releaseSlot(a.getSlot());
+        Slot slot = reservations.lock(a.getSlot().getId());
+        DepositPayment deposit = deposits.findByAppointmentIdForUpdate(id).orElse(null);
+        Instant now = depositHoldService.now();
+        reservations.releaseLocked(slot, id, now);
         apptRepo.save(a);
+        payments.requestRefundForApplied(deposit, DepositRefund.Reason.DOCTOR_REJECTED, now);
 
         return AppointmentResponse.from(a);
     }
@@ -248,7 +304,7 @@ public class AppointmentService {
         // Preserve legacy URL but share a single atomic Visit/Queue/Appointment workflow.
         return doctorVisitWorkflowService.completeForAppointment(id, req);
     }
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public AppointmentResponse noShow(Long id) {
         Appointment a = requireDoctorOwns(id);
         requireStatus(a, AppointmentStatus.CONFIRMED);
@@ -262,7 +318,7 @@ public class AppointmentService {
         }
 
         transition(a, AppointmentStatus.NO_SHOW, currentUserService.getCurrentUser(), "Bệnh nhân vắng mặt");
-        releaseSlot(a.getSlot());
+        reservations.releaseLocked(reservations.lock(a.getSlot().getId()), id, depositHoldService.now());
         apptRepo.save(a);
 
         return AppointmentResponse.from(a);
@@ -274,7 +330,7 @@ public class AppointmentService {
     @Scheduled(fixedDelay = 60000)
     public void expireOverdue() {
         // Snapshot IDs. AppointmentExpiryProcessor rechecks each ID after locking.
-        List<Long> ids = apptRepo.findOverdueIds(AppointmentStatus.PENDING, Instant.now());
+        List<Long> ids = apptRepo.findOverdueIds(AppointmentStatus.PENDING, depositHoldService.now());
         for (Long id : ids) {
             try {
                 if (expiryProcessor.expireIfOverdue(id)) {
@@ -287,7 +343,7 @@ public class AppointmentService {
     }
     // ============ HELPERS ============
 
-    private void validateBookingRules(Patient patient, Slot slot) {
+    private void validateBookingRules(Patient patient, Slot slot, boolean legacy) {
         if (!slot.getDoctor().isActive()) {
             throw new BusinessException("Bác sĩ hiện không nhận lịch");
         }
@@ -296,15 +352,18 @@ public class AppointmentService {
         }
         LocalDateTime slotStart = LocalDateTime.of(slot.getSlotDate(), slot.getStartTime());
 
-        if (LocalDateTime.now().plusHours(props.getMinAdvanceHours()).isAfter(slotStart)) {
+        if (legacy && LocalDateTime.now().plusHours(props.getMinAdvanceHours()).isAfter(slotStart)) {
             throw new BusinessException("Phải đặt trước ít nhất " + props.getMinAdvanceHours() + " giờ");
         }
-        if (slot.getSlotDate().isAfter(LocalDate.now().plusDays(props.getMaxAdvanceDays()))) {
+        if (legacy && slot.getSlotDate().isAfter(LocalDate.now().plusDays(props.getMaxAdvanceDays()))) {
             throw new BusinessException("Chỉ được đặt trước tối đa " + props.getMaxAdvanceDays() + " ngày");
         }
 
         int count = apptRepo.countByPatientIdAndStatusIn(patient.getId(),
-                List.of(AppointmentStatus.PENDING, AppointmentStatus.CONFIRMED, AppointmentStatus.ARRIVED));
+                List.of(AppointmentStatus.PENDING_PAYMENT,
+                        AppointmentStatus.PENDING,
+                        AppointmentStatus.CONFIRMED,
+                        AppointmentStatus.ARRIVED));
         if (count >= props.getMaxActiveAppointments()) {
             throw new BusinessException("Đã đạt giới hạn " + props.getMaxActiveAppointments() + " lịch");
         }
@@ -320,7 +379,8 @@ public class AppointmentService {
      * Validate the destination without counting the appointment being rescheduled
      * as an additional active appointment.
      */
-    private void validateRescheduleSlot(Patient patient, Slot slot, Long currentAppointmentId) {
+    private void validateRescheduleSlot(Patient patient, Slot slot, Long currentAppointmentId,
+                                        DepositPolicySnapshot policy, Instant now) {
         if (slot.getDoctor() == null || !slot.getDoctor().isActive()) {
             throw new BusinessException("Bác sĩ hiện không nhận lịch");
         }
@@ -332,10 +392,13 @@ public class AppointmentService {
         }
 
         LocalDateTime start = LocalDateTime.of(slot.getSlotDate(), slot.getStartTime());
-        if (LocalDateTime.now().plusHours(props.getMinAdvanceHours()).isAfter(start)) {
+        if (policy != null) {
+            DepositHoldService.requireLead(slot, now, policy.rescheduleLeadMinutes());
+        } else if (LocalDateTime.now().plusHours(props.getMinAdvanceHours()).isAfter(start)) {
             throw new BusinessException("Phải đặt trước ít nhất " + props.getMinAdvanceHours() + " giờ");
         }
-        if (slot.getSlotDate().isAfter(LocalDate.now().plusDays(props.getMaxAdvanceDays()))) {
+        LocalDate today = policy == null ? LocalDate.now() : LocalDate.ofInstant(now, DepositHoldService.CLINIC_ZONE);
+        if (slot.getSlotDate().isAfter(today.plusDays(props.getMaxAdvanceDays()))) {
             throw new BusinessException("Chỉ được đặt trước tối đa " + props.getMaxAdvanceDays() + " ngày");
         }
         List<Appointment> overlapping = apptRepo.findOverlappingForPatient(
@@ -354,9 +417,13 @@ public class AppointmentService {
         return chosen.atZone(ZoneId.systemDefault()).toInstant();
     }
 
-    private boolean canModifyBeforeStart(Appointment a, int hoursBefore) {
+    private boolean canModifyBeforeStart(Appointment a, DepositPayment deposit, Instant now) {
+        if (deposit != null) {
+            return now.plusSeconds(depositHoldService.policyFor(deposit).cancelMinHours() * 3600L)
+                    .isBefore(DepositHoldService.slotStart(a.getSlot()));
+        }
         LocalDateTime slotStart = LocalDateTime.of(a.getSlot().getSlotDate(), a.getSlot().getStartTime());
-        return LocalDateTime.now().plusHours(hoursBefore).isBefore(slotStart);
+        return LocalDateTime.now().plusHours(props.getCancelMinHours()).isBefore(slotStart);
     }
 
     private Appointment requireDoctorOwns(Long id) {
@@ -383,16 +450,6 @@ public class AppointmentService {
         a.setStatus(next);
         historyRepo.save(AppointmentStatusHistory.builder()
                 .appointment(a).fromStatus(from).toStatus(next).changedBy(by).note(note).build());
-    }
-
-    private void releaseSlot(Slot slot) {
-        if (slot == null || slot.getStatus() != SlotStatus.BOOKED) {
-            return;
-        }
-        LocalDateTime start = LocalDateTime.of(slot.getSlotDate(), slot.getStartTime());
-        boolean bookableAgain = !LocalDateTime.now().plusHours(props.getMinAdvanceHours()).isAfter(start);
-        slot.setStatus(bookableAgain ? SlotStatus.AVAILABLE : SlotStatus.BLOCKED);
-        slotRepo.save(slot);
     }
 
     private void saveHistory(Appointment a, AppointmentStatus from, AppointmentStatus to, User by, String note) {
